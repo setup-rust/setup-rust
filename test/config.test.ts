@@ -24,6 +24,8 @@ test("workspace MSRV uses the first supported patch", () => {
       '[package]\nrust-version="1.85.1"\n',
     );
     assert.equal(msrv(member), "1.85.1");
+    writeFileSync(join(member, "Cargo.toml"), '[package]\nname="example"\n');
+    assert.throws(() => msrv(member), /rust-version/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

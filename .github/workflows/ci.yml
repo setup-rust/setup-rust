@@ -1,5 +1,9 @@
 name: Compatibility
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -114,7 +118,10 @@ jobs:
           echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/main.rs"
           flags=()
           if [[ -n "${RUST_MSVC_LINKER:-}" ]]; then flags+=(-C "linker=$RUST_MSVC_LINKER"); fi
-          if [[ "$RUNNER_OS" == macOS ]]; then
+          if [[ "$RUNNER_OS/$RUNNER_ARCH" == macOS/ARM64 ]]; then
+            linker="$(rustc +stable --print sysroot)/lib/rustlib/aarch64-apple-darwin/bin/gcc-ld/ld64.lld"
+            flags+=(-C "link-arg=-fuse-ld=$linker")
+          elif [[ "$RUNNER_OS" == macOS ]]; then
             xcode=$(find /Applications -maxdepth 1 -name 'Xcode_16*.app' | sort | tail -1)
             if [[ -n "$xcode" ]]; then export DEVELOPER_DIR="$xcode/Contents/Developer"; fi
             flags+=(-C "link-args=-Wl,-ld_classic")

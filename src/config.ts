@@ -40,7 +40,7 @@ export function msrv(dir: string): string {
   const manifest = join(dir, "Cargo.toml");
   const local = parse(readFileSync(manifest, "utf8")) as any;
   let version = local.package?.["rust-version"];
-  if (!version || version.workspace === true) {
+  if (!local.package || version?.workspace === true) {
     let current = local.package?.workspace
       ? resolve(dir, local.package.workspace)
       : dir;

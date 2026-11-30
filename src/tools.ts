@@ -4,7 +4,7 @@ import { join, basename } from "node:path";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 import catalog from "./catalog.json" with { type: "json" };
-import { digest, download, small } from "./network.ts";
+import { digest, download, HttpError, small } from "./network.ts";
 import {
   addPath,
   ensureDir,
@@ -13,7 +13,7 @@ import {
   nativeHost,
   ok,
   run,
-  scratch,
+  rustHome,
   storeRoot,
   windows,
 } from "./runtime.ts";
@@ -72,25 +72,24 @@ async function assetFor(
   };
   if (input("github-token"))
     headers.authorization = "Bearer " + input("github-token");
-  const release = JSON.parse(
-    (
-      await small(
-        "https://api.github.com/repos/" +
-          tool.repo +
-          "/releases/tags/" +
-          encodeURIComponent(tag),
-        headers,
-      )
-    ).toString(),
-  );
-  const candidates: [string, string][] = [[host, host]];
-  if (host.endsWith("-gnu"))
-    candidates.push([host, host.replace(/-gnu$/, "-musl")]);
-  if (host.endsWith("darwin"))
-    candidates.push([host, "universal-apple-darwin"]);
-  for (const [, triple] of candidates) {
+  let release: { assets: { name: string; digest?: string }[] };
+  try {
+    const url =
+      "https://api.github.com/repos/" +
+      tool.repo +
+      "/releases/tags/" +
+      encodeURIComponent(tag);
+    release = JSON.parse((await small(url, headers)).toString());
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return { tag };
+    throw e;
+  }
+  const candidates = [host];
+  if (host.endsWith("-gnu")) candidates.push(host.replace(/-gnu$/, "-musl"));
+  if (host.endsWith("darwin")) candidates.push("universal-apple-darwin");
+  for (const triple of candidates) {
     const found = release.assets.find(
-      (a: any) =>
+      (a) =>
         a.name.includes(triple) &&
         /\.(?:zip|tgz|tar\.gz)$/.test(a.name) &&
         !a.name.includes(".full.") &&
@@ -100,7 +99,7 @@ async function assetFor(
     if (found)
       return {
         tag,
-        asset: { name: found.name, sha256: found.digest.slice(7) },
+        asset: { name: found.name, sha256: found.digest!.slice(7) },
       };
   }
   return { tag };
@@ -132,7 +131,17 @@ export async function installTools(specs: string[]) {
       await run(
         "cargo" + exe,
         [
-          "+stable",
+          ...(existsSync(
+            join(
+              rustHome,
+              "toolchains",
+              "stable-" + host,
+              "bin",
+              "cargo" + exe,
+            ),
+          )
+            ? ["+stable-" + host]
+            : []),
           "install",
           "--locked",
           "--version",

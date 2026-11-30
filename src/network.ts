@@ -33,7 +33,7 @@ export function releaseAsset(selector: string, path: string): string {
       : "download/rust-" + selector + "/";
   return root + tag + name;
 }
-class HttpError extends Error {
+export class HttpError extends Error {
   readonly status: number;
   readonly wait: number;
   constructor(status: number, url: URL, wait: number) {

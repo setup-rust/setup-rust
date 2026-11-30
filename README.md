@@ -94,7 +94,7 @@ For an x64 Windows GNU toolchain on a runner with MinGW installed, use `host: x8
 | Builds and packaging | `sccache`, `cargo-binstall`, `wasm-pack`, `wasm-bindgen-cli` |
 | Documentation | `mdbook` |
 
-Tools come from their publishers’ GitHub Releases. An unversioned name selects the catalog version shipped with the action. `tool@version` selects a specific release. Each binary download requires a SHA-256 digest. Availability depends on the tool, release and native runner architecture. Set `tool-source: allow` to permit a locked crates.io build using stable Cargo when a verified native binary is unavailable. `cargo-llvm-cov` also installs the toolchain’s LLVM tools component.
+Tools come from their publishers’ GitHub Releases. An unversioned name selects the catalog version shipped with the action. `tool@version` selects a specific release. Each binary download requires a SHA-256 digest. Availability depends on the tool, release and native runner architecture. Set `tool-source: allow` to permit a locked crates.io build when a verified native binary is unavailable. Source builds use installed native stable Cargo when present, otherwise the selected toolchain must satisfy the tool’s minimum Rust version. `cargo-llvm-cov` also installs the toolchain’s LLVM tools component.
 
 ## Supported runners
 
@@ -104,7 +104,7 @@ Tools come from their publishers’ GitHub Releases. An unversioned name selects
 | macOS | `macos-15-intel` | `macos-15` | `apple-darwin` |
 | Windows | `windows-2025` | `windows-11-arm` | `pc-windows-msvc` |
 
-Version availability depends on the upstream compiler, Cargo and standard library for the requested host. Older releases may also need period-compatible libraries and linkers. On macOS, archival compilers may need Xcode 16 and `-C link-args=-Wl,-ld_classic`. Rust 1.0 on Intel macOS uses dynamic linking with `-C prefer-dynamic` and the toolchain libraries on `DYLD_FALLBACK_LIBRARY_PATH`. Early Windows MSVC releases need the Visual C++ developer environment activated so rustc can locate Microsoft’s linker and libraries. Self-hosted runners need Node 24 action support, a system linker and `gpgv` for distribution downloads. Windows can use the copy of `gpgv` from Git for Windows. The action can bootstrap rustup if absent.
+Version availability depends on the upstream compiler, Cargo and standard library for the requested host. Older releases may also need period-compatible libraries and linkers. Rust 1.49 on Arm64 macOS can link with the current stable toolchain’s `ld64.lld` using `-C link-arg=-fuse-ld=<path>`. The Rust 1.0 Intel macOS test uses Xcode 16, `-C link-args=-Wl,-ld_classic -C prefer-dynamic` and the toolchain libraries on `DYLD_FALLBACK_LIBRARY_PATH`. Early Windows MSVC releases need the Visual C++ developer environment activated so rustc can locate Microsoft’s linker and libraries. Self-hosted runners need Node 24 action support, a system linker and `gpgv` for distribution downloads. Windows can use the copy of `gpgv` from Git for Windows. The action can bootstrap rustup if absent.
 
 ## Downloads and caching
 
