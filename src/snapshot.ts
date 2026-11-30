@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import {
   copyFile,
   cp,
+  link,
   mkdir,
   mkdtemp,
   readFile,
@@ -73,12 +74,24 @@ export async function snapshot(
             recursive: true,
             mode: constants.COPYFILE_FICLONE,
           });
-        else
-          await copyFile(
-            join(source, path),
-            target,
-            constants.COPYFILE_FICLONE,
-          );
+        else {
+          const original = join(source, path);
+          if (process.platform !== "darwin") {
+            // Rustup replaces component payloads. Only manifests and installation state need private writable files.
+            try {
+              await link(original, target);
+              continue;
+            } catch (e) {
+              if (
+                !["EXDEV", "ENOTSUP", "EACCES", "EPERM", "EMLINK"].includes(
+                  (e as NodeJS.ErrnoException).code || "",
+                )
+              )
+                throw e;
+            }
+          }
+          await copyFile(original, target, constants.COPYFILE_FICLONE);
+        }
       }
     }
     const copies = await Promise.allSettled(Array.from({ length: 8 }, copy));

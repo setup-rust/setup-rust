@@ -41,6 +41,15 @@ jobs:
           cargo "+$PIN" -V
           rustc "+$PIN" "$RUNNER_TEMP/hello.rs" -o "$RUNNER_TEMP/pin.exe"
           "$RUNNER_TEMP/pin.exe"
+      - name: Verify the exact pin survives a stable uninstall
+        if: matrix.os == 'ubuntu-24.04-arm' || matrix.os == 'windows-11-arm'
+        shell: bash
+        env:
+          PIN: ${{ steps.native.outputs.rust-version }}
+        run: |
+          rustup toolchain uninstall stable
+          rustc "+$PIN" "$RUNNER_TEMP/hello.rs" -o "$RUNNER_TEMP/independent.exe"
+          "$RUNNER_TEMP/independent.exe"
       - name: Install compiler and tools
         uses: ./
         with:

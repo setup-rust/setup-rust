@@ -33,7 +33,7 @@ jobs:
 | `nightly-2025-03-15` | Select the nightly for that date. The Rust project occasionally skips nightly releases. |
 | `msrv` | Read `package.rust-version` from Cargo.toml, including workspace inheritance. A declaration of `1.85` tests `1.85.0`. |
 
-A new Rust release is available as soon as the Rust project publishes its distribution. For example, if the runner has Rust 1.100.0 and upstream releases 1.100.1, `stable` keeps 1.100.0, while `latest` and `1.100.1` select the new release. When the runner image catches up, the exact pin can use the local compiler.
+A new Rust release is available as soon as the Rust project publishes its distribution. For example, if the runner has Rust 1.100.0 and upstream releases 1.100.1, `stable` keeps 1.100.0, while `latest` and `1.100.1` select the new release. When the runner image catches up, the exact pin can use the local compiler. On GitHub-hosted runners, the pin gets its own rustup metadata. Setup uses copy-on-write files on macOS and hard links for Rust-managed payloads where supported on Linux and Windows. Manage those files through rustup. Updating or removing stable preserves the named pin.
 
 ### Test a library’s minimum Rust version
 
