@@ -1,0 +1,49 @@
+name: Setup Rust
+description: Set up Rust toolchains, components, compilation targets and Cargo tools.
+author: Shivam Mathur
+branding:
+  icon: settings
+  color: orange
+inputs:
+  rust-version:
+    description: Rust version, stable, latest, beta, dated nightly, or msrv.
+  toolchain-file:
+    description: Path to rust-toolchain.toml or a plain rust-toolchain file.
+  working-directory:
+    description: Directory containing the toolchain file and Cargo manifest.
+    default: '.'
+  host:
+    description: Native compiler host triple. Defaults to the runner architecture.
+  components:
+    description: Comma-separated rustup components.
+  targets:
+    description: Comma-separated compilation target triples.
+  tools:
+    description: Comma-separated tools, optionally pinned with tool@version.
+  cache:
+    description: Reuse verified distribution archives through GitHub Actions cache.
+    default: 'true'
+  mirror:
+    description: Optional HTTPS mirror with the Rust distribution directory layout.
+  tool-source:
+    description: Set to allow to build a pinned tool from crates.io when a binary is unavailable.
+    default: binary
+  github-token:
+    description: Token for public tool release API lookups.
+    default: ${{ github.token }}
+outputs:
+  rust-version:
+    description: Resolved Rust compiler release.
+  commit:
+    description: Rust compiler commit.
+  host:
+    description: Compiler host triple.
+  toolchain:
+    description: Active rustup toolchain name.
+  source:
+    description: Source of the selected toolchain.
+runs:
+  using: node24
+  main: dist/index.cjs
+  post: dist/post.cjs
+  post-if: success() && env.SETUP_RUST_SAVE_CACHE == 'true'

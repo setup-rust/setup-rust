@@ -1,0 +1,1 @@
+"use strict";var s=require("node:path"),r=require("node:child_process"),e=process.env.STATE_cache_key,o=process.env.STATE_cache_path;e&&o&&(0,r.spawnSync)(process.execPath,[(0,s.join)(__dirname,"remote.cjs"),"save",e,o],{stdio:"inherit",timeout:6e4,windowsHide:!0}).status!==0&&console.warn("! Verified downloads could not be saved for a future job");

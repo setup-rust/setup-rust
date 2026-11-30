@@ -1,0 +1,112 @@
+name: Compatibility
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: npm ci && npm run check && npm test && npm run build && git diff --exit-code -- dist
+  native:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025, windows-11-arm]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Select runner toolchain
+        uses: ./
+        id: native
+      - name: Compile and run
+        shell: bash
+        run: |
+          echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/hello.rs"
+          rustc "$RUNNER_TEMP/hello.rs" -o "$RUNNER_TEMP/hello.exe"
+          "$RUNNER_TEMP/hello.exe"
+      - name: Pin runner compiler
+        uses: ./
+        with:
+          rust-version: ${{ steps.native.outputs.rust-version }}
+      - name: Check named pin
+        shell: bash
+        env:
+          PIN: ${{ steps.native.outputs.rust-version }}
+        run: |
+          cargo "+$PIN" -V
+          rustc "+$PIN" "$RUNNER_TEMP/hello.rs" -o "$RUNNER_TEMP/pin.exe"
+          "$RUNNER_TEMP/pin.exe"
+      - name: Install compiler and tools
+        uses: ./
+        with:
+          rust-version: '1.85.1'
+          components: rustfmt, clippy
+          tools: cargo-hack, cargo-nextest
+      - name: Test a crate
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          cargo init --lib sample
+          cd sample
+          cargo hack check --each-feature
+          cargo clippy
+          cargo fmt --check
+          cargo nextest run
+      - uses: ./
+        id: reuse
+        with:
+          rust-version: '1.85.1'
+      - shell: bash
+        env:
+          SOURCE: ${{ steps.reuse.outputs.source }}
+        run: test "$SOURCE" = preinstalled
+  releases:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, version: '1.0.0'}
+          - {os: ubuntu-24.04-arm, version: '1.9.0'}
+          - {os: macos-15-intel, version: '1.0.0'}
+          - {os: macos-15, version: '1.49.0'}
+          - {os: windows-2025, version: '1.2.0'}
+          - {os: windows-11-arm, version: '1.49.0'}
+          - {os: ubuntu-24.04, version: 'nightly-2026-11-27'}
+          - {os: ubuntu-24.04, version: 'beta'}
+          - {os: ubuntu-24.04, version: 'latest'}
+          - {os: ubuntu-24.04, version: '1.85'}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./
+        with:
+          rust-version: ${{ matrix.version }}
+      - shell: bash
+        run: |
+          rustc -vV
+          cargo -V
+          echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/main.rs"
+          rustc "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/main.exe"
+          "$RUNNER_TEMP/main.exe"
+  targets:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./
+        with:
+          targets: i686-pc-windows-msvc
+      - shell: pwsh
+        run: |
+          'fn main() { println!("ready"); }' | Set-Content hello.rs
+          rustc hello.rs --target i686-pc-windows-msvc -o hello.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./hello.exe
+          $bytes = [IO.File]::ReadAllBytes("$pwd/hello.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x014c) { throw 'Expected i686 executable' }

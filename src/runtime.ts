@@ -1,0 +1,99 @@
+import { spawn } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve, delimiter } from "node:path";
+
+export const windows = process.platform === "win32";
+export const exe = windows ? ".exe" : "";
+export const cargoHome = process.env.CARGO_HOME || join(homedir(), ".cargo");
+export const rustHome = process.env.RUSTUP_HOME || join(homedir(), ".rustup");
+export const scratch = process.env.RUNNER_TEMP || tmpdir();
+export const actionRoot =
+  typeof __dirname === "string" ? resolve(__dirname, "..") : process.cwd();
+export const storeRoot = join(
+  process.env.RUNNER_TOOL_CACHE || scratch,
+  "setup-rust-v1",
+);
+export const input = (name: string) =>
+  (process.env["INPUT_" + name.toUpperCase()] || "").trim();
+export function step(name: string) {
+  console.log("\n\x1b[90;1m==> \x1b[37;1m" + name + "\x1b[0m");
+}
+export function ok(subject: string, detail: string) {
+  console.log(
+    "\x1b[32;1m✓ \x1b[34;1m" + subject + " \x1b[90;1m" + detail + "\x1b[0m",
+  );
+}
+export function warn(message: string) {
+  console.warn("! " + message);
+}
+export function fileCommand(
+  key: string,
+  value: string,
+  destination = "GITHUB_ENV",
+) {
+  if (/[\r\n]/.test(value)) throw Error("Unexpected newline in " + key);
+  const file = process.env[destination];
+  if (file) appendFileSync(file, key + "=" + value + "\n");
+  if (destination === "GITHUB_ENV") process.env[key] = value;
+}
+export function addPath(dir: string) {
+  if (/[\r\n]/.test(dir)) throw Error("Invalid tool directory");
+  process.env.PATH = dir + delimiter + (process.env.PATH || "");
+  if (process.env.GITHUB_PATH)
+    appendFileSync(process.env.GITHUB_PATH, dir + "\n");
+}
+export function run(
+  program: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  live = false,
+): Promise<string> {
+  return new Promise((res, rej) => {
+    const p = spawn(program, args, {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    let stdout = "",
+      stderr = "";
+    p.stdout.on("data", (b) => {
+      stdout = (stdout + b).slice(-4_000_000);
+      if (live) process.stdout.write(b);
+    });
+    p.stderr.on("data", (b) => {
+      stderr = (stderr + b).slice(-16000);
+      if (live) process.stderr.write(b);
+    });
+    p.on("error", rej);
+    p.on("close", (c) =>
+      c === 0
+        ? res(stdout.trim())
+        : rej(
+            Error(program + " exited " + c + ": " + (stderr || stdout).trim()),
+          ),
+    );
+  });
+}
+export function nativeHost(): string {
+  const runnerArch = process.env.RUNNER_ARCH?.toLowerCase() || process.arch;
+  const arch = { x64: "x86_64", arm64: "aarch64" }[
+    runnerArch as "x64" | "arm64"
+  ];
+  const suffix = {
+    win32: "pc-windows-msvc",
+    darwin: "apple-darwin",
+    linux: "unknown-linux-gnu",
+  }[process.platform as "win32" | "darwin" | "linux"];
+  if (!arch || !suffix)
+    throw Error("Unsupported runner " + process.platform + "/" + process.arch);
+  return arch + "-" + suffix;
+}
+export function rustupPath() {
+  const native = join(cargoHome, "bin", "rustup" + exe);
+  return existsSync(native) ? native : "rustup" + exe;
+}
+export function ensureDir(path: string) {
+  mkdirSync(path, { recursive: true });
+  return path;
+}
