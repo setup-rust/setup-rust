@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkRelease } from "../src/distribution.ts";
+import { checkRelease, preferGzip } from "../src/distribution.ts";
 import { download, IntegrityError, releaseAsset } from "../src/network.ts";
 
 test("signed manifest identifies the requested release and channel", () => {
@@ -53,4 +53,50 @@ test("a digest mismatch leaves no archive and is never retried", async (t) => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("prefer gzip only for available verified host archives and preserve other formats", async () => {
+  const host = "x86_64-unknown-linux-gnu";
+  const hash = "a".repeat(64);
+  const target = (name: string) => ({
+    available: true,
+    url: "https://static.rust-lang.org/dist/" + name + ".tar.gz",
+    hash,
+    xz_url: "https://static.rust-lang.org/dist/" + name + ".tar.xz",
+    xz_hash: hash,
+  });
+  const cargo = target("cargo"),
+    rustc = target("rustc"),
+    other = target("other");
+  const std = {
+    ...target("std"),
+    zst_url: "https://static.rust-lang.org/dist/std.tar.zst",
+  };
+  const manifest = {
+    date: "",
+    pkg: {
+      cargo: { version: "", target: { [host]: cargo, other } },
+      rustc: { version: "", target: { [host]: rustc } },
+      "rust-std": { version: "", target: { [host]: std } },
+    },
+  };
+  const seen: string[] = [];
+  assert.equal(
+    await preferGzip(manifest, host, async (path, expected) => {
+      assert.equal(expected, hash);
+      seen.push(path);
+      return path.includes("rustc");
+    }),
+    true,
+  );
+  assert.deepEqual(seen.sort(), ["/dist/cargo.tar.gz", "/dist/rustc.tar.gz"]);
+  assert.equal(rustc.xz_url, undefined);
+  assert.equal(rustc.hash, hash);
+  assert.ok(cargo.xz_url && other.xz_url && std.zst_url);
+  await assert.rejects(
+    preferGzip(manifest, host, async () => {
+      throw new IntegrityError("checksum");
+    }),
+    IntegrityError,
+  );
 });

@@ -1,7 +1,7 @@
 import { parse } from "smol-toml";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { snapshot } from "./snapshot.ts";
 import { config, type Config } from "./config.ts";
 import {
@@ -148,12 +148,14 @@ async function main() {
   }
   let rustup = rustupPath();
   if (!version || (await missing(c, dir))) {
-    try {
-      await run(rustup, ["--version"]);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      await bootstrap();
-      rustup = rustupPath();
+    if (!isAbsolute(rustup)) {
+      try {
+        await run(rustup, ["--version"]);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        await bootstrap();
+        rustup = rustupPath();
+      }
     }
     const options = toolchainOptions(c);
     // Adding components to an installed stable must use that compiler's release.

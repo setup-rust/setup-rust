@@ -121,6 +121,7 @@ export async function download(
   url: string,
   path: string,
   expected: string,
+  budget = 90000,
 ): Promise<void> {
   if (!/^[0-9a-f]{64}$/.test(expected)) throw Error("Invalid release digest");
   await mkdir(dirname(path), { recursive: true });
@@ -144,7 +145,7 @@ export async function download(
         throw new IntegrityError(
           "SHA-256 mismatch for " + new URL(url).pathname,
         );
-    });
+    }, budget);
     await rename(temp, path);
   } finally {
     await rm(temp, { force: true });

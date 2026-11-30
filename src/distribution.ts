@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { parse } from "smol-toml";
+import { parse, stringify } from "smol-toml";
 import { cacheInfo, restore, saveLater } from "./cache.ts";
 import {
   download,
@@ -161,6 +161,38 @@ type Manifest = {
     { version: string; target: Record<string, PackageTarget> }
   >;
 };
+/** Offer rustup the verified gzip variant only for components already available locally. */
+export async function preferGzip(
+  manifest: Manifest,
+  host: string,
+  prepare: (path: string, hash: string) => Promise<boolean>,
+) {
+  const choices = await Promise.allSettled(
+    ["rustc", "rust-std", "cargo"].map(async (pkg) => {
+      const target = manifest.pkg[pkg]?.target[host];
+      if (
+        !target?.available ||
+        target.zst_url ||
+        !target.xz_url ||
+        !target.url?.startsWith(upstream + "/dist/") ||
+        !target.url.endsWith(".tar.gz") ||
+        !target.hash ||
+        !/^[0-9a-f]{64}$/.test(target.hash)
+      )
+        return false;
+      if (!(await prepare(new URL(target.url).pathname, target.hash)))
+        return false;
+      delete target.xz_url;
+      delete target.xz_hash;
+      return true;
+    }),
+  );
+  for (const choice of choices)
+    if (choice.status === "rejected") throw choice.reason;
+  return choices.some(
+    (choice) => choice.status === "fulfilled" && choice.value,
+  );
+}
 const sha = (b: Buffer | string) =>
   createHash("sha256").update(b).digest("hex");
 export function manifestPath(selector: string) {
@@ -209,6 +241,21 @@ export async function withDistribution(
     fromSources(selector, fn, (name) => {
       if (name !== "upstream") origin = name;
     });
+  const pending = new Map<string, Promise<string>>();
+  async function cachedArchive(dest: string, hash: string) {
+    if (immutable && !existsSync(dest)) await restore(key.key, dest, 1024 ** 3);
+    if (!existsSync(dest) || (await digest(dest)) !== hash) return false;
+    cacheUsed = true;
+    return true;
+  }
+  async function archive(p: string, hash: string) {
+    const dest = join(dir, basename(p));
+    if (!(await cachedArchive(dest, hash))) {
+      await fetchFrom((url) => download(url(p), dest, hash));
+      fetched = true;
+    }
+    return dest;
+  }
   if (legacy) {
     const p = "/dist/rust-" + selector + "-" + host + ".tar.gz",
       dest = join(dir, basename(p));
@@ -272,11 +319,6 @@ export async function withDistribution(
     const commit = /\(([0-9a-f]{7,40}) /.exec(document.pkg.rustc.version)?.[1];
     if (commit && reuse && (await reuse(release, commit)))
       return "preinstalled";
-    metadata.set(pathname, raw);
-    metadata.set(
-      pathname + ".sha256",
-      Buffer.from(sha(raw) + "  " + basename(pathname) + "\n"),
-    );
     for (const pkg of Object.values(document.pkg))
       for (const target of Object.values(pkg.target)) {
         for (const [url, hash] of [
@@ -293,18 +335,40 @@ export async function withDistribution(
             artifacts.set(new URL(url).pathname, hash);
         }
       }
-  }
-  const pending = new Map<string, Promise<string>>();
-  async function archive(p: string, hash: string) {
-    const dest = join(dir, basename(p));
-    if (immutable && !existsSync(dest)) await restore(key.key, dest, 1024 ** 3);
-    if (existsSync(dest) && (await digest(dest)) === hash) {
-      cacheUsed = true;
-      return dest;
+    let served = raw;
+    if (
+      selector === release &&
+      process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+      host === nativeHost() &&
+      options.length === 2 &&
+      options[1] === "minimal" &&
+      origin === "upstream" &&
+      input("distribution") !== "github" &&
+      !input("mirror") &&
+      !process.env.SETUP_RUST_MIRROR
+    ) {
+      const changed = await preferGzip(document, host, async (path, hash) => {
+        const dest = join(dir, basename(path));
+        if (!(await cachedArchive(dest, hash))) {
+          if (cachedPair) return false;
+          try {
+            await download(upstream + path, dest, hash, 15000);
+            fetched = true;
+          } catch (error) {
+            if (error instanceof IntegrityError) throw error;
+            return false;
+          }
+        }
+        pending.set(path, Promise.resolve(dest));
+        return true;
+      });
+      if (changed) served = Buffer.from(stringify(document));
     }
-    await fetchFrom((url) => download(url(p), dest, hash));
-    fetched = true;
-    return dest;
+    metadata.set(pathname, served);
+    metadata.set(
+      pathname + ".sha256",
+      Buffer.from(sha(served) + "  " + basename(pathname) + "\n"),
+    );
   }
   const token = "/" + randomUUID();
   const server = createServer(async (req, res) => {
