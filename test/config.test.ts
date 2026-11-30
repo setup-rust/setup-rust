@@ -43,6 +43,9 @@ test("toolchain file components survive a version override", () => {
     assert.equal(c.version, "1.85.1");
     assert.deepEqual(c.components, ["clippy"]);
     assert.deepEqual(c.targets, ["wasm32-unknown-unknown"]);
+    process.env[keys[1]] = "nightly-2025-03-15-x86_64-pc-windows-gnu";
+    assert.equal(config().host, "x86_64-pc-windows-gnu");
+    assert.equal(config().version, "nightly-2025-03-15");
   } finally {
     keys.forEach((k, i) => {
       if (old[i] === undefined) delete process.env[k];

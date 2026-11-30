@@ -76,14 +76,16 @@ export function config() {
   const cfg = file ? toolchainFile(file) : {};
   let version = input("rust-version") || cfg.channel || "stable";
   if (version === "msrv") version = msrv(dir);
-  if (
-    !/^(stable|latest|beta|nightly(?:-\d{4}-\d{2}-\d{2})?|1\.\d+(?:\.\d+)?)$/.test(
+  const selected =
+    /^(stable|latest|beta|nightly(?:-\d{4}-\d{2}-\d{2})?|1\.\d+(?:\.\d+)?)(?:-([a-z][a-z0-9_]*(?:-[a-z0-9_]+){2,4}))?$/.exec(
       version,
-    )
-  )
-    throw Error("Unsupported rust-version: " + version);
-  const host = input("host") || nativeHost();
-  if (!/^[a-z0-9_]+(?:-[a-z0-9_]+){2,4}$/.test(host))
+    );
+  if (!selected) throw Error("Unsupported rust-version: " + version);
+  version = selected[1];
+  if (input("host") && selected[2] && input("host") !== selected[2])
+    throw Error("The explicit host and the toolchain suffix must match");
+  const host = input("host") || selected[2] || nativeHost();
+  if (!/^[a-z][a-z0-9_]*(?:-[a-z0-9_]+){2,4}$/.test(host))
     throw Error("Invalid Rust host triple");
   const profile = cfg.profile || "minimal";
   if (!["minimal", "default", "complete"].includes(profile))

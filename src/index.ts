@@ -1,3 +1,4 @@
+import { parse } from "smol-toml";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -68,7 +69,27 @@ async function missing(c: Config, dir: string): Promise<boolean> {
         x === v + "-preview-" + c.host ||
         x === v + "-preview",
     );
-  if (c.profile !== "minimal") return true;
+  if (c.profile !== "minimal") {
+    const path = join(dir, "lib", "rustlib", "multirust-channel-manifest.toml");
+    if (!existsSync(path))
+      throw Error("This Rust release does not provide rustup profiles");
+    const manifest = parse(await readFile(path, "utf8")) as unknown as {
+      profiles?: Record<string, string[]>;
+      pkg: Record<string, { target: Record<string, { available: boolean }> }>;
+    };
+    const profile = manifest.profiles?.[c.profile];
+    if (!profile)
+      throw Error("Profile unavailable for this Rust release: " + c.profile);
+    for (const name of profile) {
+      const targets = manifest.pkg[name]?.target;
+      if (
+        (targets?.[c.host]?.available || targets?.["*"]?.available) &&
+        !has(name) &&
+        !c.components.includes(name)
+      )
+        c.components.push(name);
+    }
+  }
   return (
     c.components.some((x) => !has(x)) ||
     c.targets.some((x) => !lines.includes("rust-std-" + x))
@@ -86,16 +107,18 @@ async function main() {
   const active = name;
   const dir = join(rustHome, "toolchains", name),
     binary = compiler(dir);
+  const moving =
+    ["latest", "beta", "nightly"].includes(c.version) ||
+    /^1\.\d+$/.test(selector);
+  let candidate: Version | undefined;
   let source = "preinstalled",
     version: Version | undefined;
   step("Setup Rust");
-  if (
-    existsSync(binary) &&
-    !["latest", "beta", "nightly"].includes(c.version) &&
-    !/^1\.\d+$/.test(selector)
-  )
-    version = await versionOf(binary);
-  else if (
+  if (existsSync(binary)) {
+    const installed = await versionOf(binary);
+    if (moving) candidate = installed;
+    else version = installed;
+  } else if (
     !existsSync(binary) &&
     /^1\.\d+\.\d+$/.test(selector) &&
     process.env.RUNNER_ENVIRONMENT === "github-hosted"
@@ -134,7 +157,7 @@ async function main() {
     }
     const options = toolchainOptions(c);
     // Adding components to an installed stable must use that compiler's release.
-    const additionsOnly = !!version && c.profile === "minimal";
+    const additionsOnly = !!version;
     let distSelector = selector;
     if (additionsOnly && selector === "stable") distSelector = version!.release;
     source = await withDistribution(
@@ -177,6 +200,26 @@ async function main() {
             true,
           );
       },
+      candidate
+        ? async (release, commit) => {
+            if (
+              c.version === "latest" &&
+              release.localeCompare(candidate.release, "en", {
+                numeric: true,
+              }) < 0
+            )
+              throw Error(
+                "Available stable manifest is older than the installed compiler " +
+                  candidate.release,
+              );
+            return (
+              candidate.host === c.host &&
+              candidate.release === release &&
+              candidate.commit.startsWith(commit) &&
+              !(await missing(c, dir))
+            );
+          }
+        : undefined,
     );
     version = await versionOf(binary);
   }

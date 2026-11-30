@@ -109,6 +109,11 @@ jobs:
             xcode=$(find /Applications -maxdepth 1 -name 'Xcode_16*.app' | sort | tail -1)
             if [[ -n "$xcode" ]]; then export DEVELOPER_DIR="$xcode/Contents/Developer"; fi
             flags+=(-C "link-args=-Wl,-ld_classic")
+            if [[ "$(rustc -V)" == "rustc 1.0.0 "* ]]; then
+              flags+=(-C prefer-dynamic)
+              root=$(rustc --print sysroot)
+              export DYLD_FALLBACK_LIBRARY_PATH="$root/lib/rustlib/x86_64-apple-darwin/lib:$root/lib"
+            fi
           fi
           rustc "${flags[@]}" "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/main.exe"
           "$RUNNER_TEMP/main.exe"

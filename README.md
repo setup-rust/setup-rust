@@ -75,7 +75,7 @@ The default Windows host uses MSVC and matches the runner’s architecture. Use 
 - run: cargo build --target i686-pc-windows-msvc
 ```
 
-For an x64 Windows GNU toolchain on a runner with MinGW installed, use `host: x86_64-pc-windows-gnu`.
+For an x64 Windows GNU toolchain on a runner with MinGW installed, use `host: x86_64-pc-windows-gnu`. Host-qualified pins such as `1.85.1-x86_64-pc-windows-gnu` also work.
 
 ### Install tools
 
@@ -104,7 +104,7 @@ Tools come from their publishers’ GitHub Releases. An unversioned name selects
 | macOS | `macos-15-intel` | `macos-15` | `apple-darwin` |
 | Windows | `windows-2025` | `windows-11-arm` | `pc-windows-msvc` |
 
-Version availability depends on the upstream compiler, Cargo and standard library for the requested host. Older releases may also need period-compatible libraries and linkers. On macOS with recent Xcode, some old compilers need `-C link-arg=-Wl,-ld_classic`. Self-hosted runners need Node 24 action support, a system linker and `gpgv` for distribution downloads. Windows can use the copy of `gpgv` from Git for Windows. The action can bootstrap rustup if absent.
+Version availability depends on the upstream compiler, Cargo and standard library for the requested host. Older releases may also need period-compatible libraries and linkers. On macOS, archival compilers may need Xcode 16 and `-C link-args=-Wl,-ld_classic`. Rust 1.0 on Intel macOS uses dynamic linking with `-C prefer-dynamic` and the toolchain libraries on `DYLD_FALLBACK_LIBRARY_PATH`. Early Windows MSVC releases need the Visual C++ developer environment activated so rustc can locate Microsoft’s linker and libraries. Self-hosted runners need Node 24 action support, a system linker and `gpgv` for distribution downloads. Windows can use the copy of `gpgv` from Git for Windows. The action can bootstrap rustup if absent.
 
 ## Downloads and caching
 

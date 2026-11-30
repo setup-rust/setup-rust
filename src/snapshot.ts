@@ -27,9 +27,15 @@ export async function snapshot(
     await readFile(join(metadata, "multirust-config.toml"), "utf8"),
   );
   const components = (state.components as Component[]).filter(
-    (c) => ["cargo", "rustc", "rust-std"].includes(c.pkg) && c.target === host,
+    (c) =>
+      ["cargo", "rustc", "rust-std", "rust-mingw"].includes(c.pkg) &&
+      c.target === host,
   );
-  if (components.length !== 3)
+  if (
+    !["cargo", "rustc", "rust-std"].every((pkg) =>
+      components.some((c) => c.pkg === pkg),
+    )
+  )
     throw Error("Missing minimal profile in runner manifest");
   state.components = components;
   const stage = await mkdtemp(join(rustHome, "setup-rust-pin-"));

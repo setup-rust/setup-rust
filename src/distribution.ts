@@ -3,7 +3,6 @@ import { createServer } from "node:http";
 import { createReadStream, existsSync } from "node:fs";
 import {
   chmod,
-  copyFile,
   mkdtemp,
   readFile,
   rename,
@@ -170,11 +169,29 @@ export function manifestPath(selector: string) {
     ? "/dist/" + dated[1] + "/channel-rust-nightly.toml"
     : "/dist/channel-rust-" + selector + ".toml";
 }
+export function checkRelease(selector: string, release: string, date: string) {
+  const numeric = /^1\.\d+\.\d+$/;
+  const matches =
+    selector === "stable"
+      ? numeric.test(release)
+      : selector === "beta"
+        ? /^1\.\d+\.\d+-beta(?:\.\d+)?$/.test(release)
+        : selector.startsWith("nightly")
+          ? /^1\.\d+\.\d+-nightly$/.test(release) &&
+            (selector === "nightly" || selector === "nightly-" + date)
+          : numeric.test(release) &&
+            (selector === release || release.startsWith(selector + "."));
+  if (!matches)
+    throw new IntegrityError(
+      "Signed manifest for " + release + " does not match " + selector,
+    );
+}
 export async function withDistribution(
   selector: string,
   host: string,
   options: string[],
   work: (root: string) => Promise<void>,
+  reuse?: (release: string, commit: string) => Promise<boolean>,
 ) {
   const immutable = /^(1\.\d+\.\d+|nightly-\d{4}-\d\d-\d\d)$/.test(selector);
   const key = cacheInfo(JSON.stringify([selector, host, options]));
@@ -221,33 +238,30 @@ export async function withDistribution(
         restore(key.key, signature, 65536),
       ]);
     }
-    if (!immutable || !existsSync(cached) || !existsSync(signature)) {
-      const [raw, sig] = await fetchFrom((url) =>
-        Promise.all([small(url(pathname)), small(url(pathname + ".asc"))]),
-      );
-      const tmp = await mkdtemp(join(dir, "metadata-"));
-      try {
-        await Promise.all([
-          writeFile(join(tmp, "manifest"), raw),
-          writeFile(join(tmp, "manifest.asc"), sig),
-        ]);
-        await verify(join(tmp, "manifest.asc"), join(tmp, "manifest"));
-        await copyFile(join(tmp, "manifest"), cached);
-        await copyFile(join(tmp, "manifest.asc"), signature);
-      } finally {
-        await rm(tmp, { recursive: true, force: true });
+    const cachedPair = immutable && existsSync(cached) && existsSync(signature);
+    const [raw, sig] = cachedPair
+      ? await Promise.all([readFile(cached), readFile(signature)])
+      : await fetchFrom((url) =>
+          Promise.all([small(url(pathname)), small(url(pathname + ".asc"))]),
+        );
+    const tmp = await mkdtemp(join(dir, "metadata-"));
+    try {
+      const manifest = join(tmp, "manifest");
+      await Promise.all([
+        writeFile(manifest, raw),
+        writeFile(manifest + ".asc", sig),
+      ]);
+      await verify(manifest + ".asc", manifest);
+      if (immutable && !cachedPair) {
+        await rename(manifest, cached);
+        await rename(manifest + ".asc", signature);
       }
-    } else await verify(signature, cached);
-    const raw = await readFile(cached),
-      document = parse(raw.toString()) as unknown as Manifest;
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+    const document = parse(raw.toString()) as unknown as Manifest;
     const release = document.pkg.rustc.version.split(" ")[0];
-    if (
-      /^1\./.test(selector) &&
-      !(release === selector || release.startsWith(selector + "."))
-    )
-      throw Error("Manifest release does not match " + selector);
-    if (selector.startsWith("nightly-") && selector.slice(8) !== document.date)
-      throw Error("Manifest date does not match " + selector);
+    checkRelease(selector, release, document.date);
     if (
       !document.pkg.rustc.target[host]?.available ||
       !document.pkg.cargo.target[host]?.available
@@ -255,6 +269,9 @@ export async function withDistribution(
       throw Error(
         "Rust " + selector + " has no native compiler and Cargo for " + host,
       );
+    const commit = /\(([0-9a-f]{7,40}) /.exec(document.pkg.rustc.version)?.[1];
+    if (commit && reuse && (await reuse(release, commit)))
+      return "preinstalled";
     metadata.set(pathname, raw);
     metadata.set(
       pathname + ".sha256",
