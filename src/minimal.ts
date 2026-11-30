@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   mkdir,
@@ -8,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { stringify } from "smol-toml";
+import { parse, stringify } from "smol-toml";
 import { exe, run, rustHome, warn, windows } from "./runtime.ts";
 import { IntegrityError, upstream } from "./network.ts";
 
@@ -84,6 +85,16 @@ export async function installMinimal(
   if (existsSync(destination)) return false;
   const packages = minimalArchives(manifest, host);
   if (!packages) return false;
+  // Rustup owns first-time initialization, including selection of its default toolchain.
+  try {
+    if (
+      !parse(await readFile(join(rustHome, "settings.toml"), "utf8"))
+        .default_toolchain
+    )
+      return false;
+  } catch {
+    return false;
+  }
   await mkdir(dirname(destination), { recursive: true });
   const stage = await mkdtemp(join(rustHome, "setup-rust-install-"));
   const prefix = join(stage, "toolchain"),
@@ -174,7 +185,15 @@ export async function installMinimal(
     if (!existsSync(join(prefix, "bin", "cargo" + exe)))
       throw Error("Missing Cargo executable");
     await verifyCompiler(join(prefix, "bin", "rustc" + exe));
+    const receipt = join(stage, "update-hash");
+    const receipts = join(rustHome, "update-hashes");
+    await mkdir(receipts, { recursive: true });
+    await writeFile(
+      receipt,
+      createHash("sha256").update(raw).digest("hex").slice(0, 20),
+    );
     await rename(prefix, destination);
+    await rename(receipt, join(receipts, basename(destination)));
     return true;
   } catch (e) {
     if (e instanceof IntegrityError) throw e;
