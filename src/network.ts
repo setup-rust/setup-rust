@@ -20,6 +20,19 @@ export function mirrors(mirror: string): string[] {
     ]),
   ];
 }
+export function releaseAsset(selector: string, path: string): string {
+  const root = "https://github.com/setup-rust/builds/releases/";
+  const name = path.split("/").pop()!;
+  if (selector === "rustup") {
+    const [, , , version, host] = path.split("/");
+    return root + "download/rustup-" + version + "/" + host + "-" + name;
+  }
+  const tag =
+    selector === "stable"
+      ? "latest/download/"
+      : "download/rust-" + selector + "/";
+  return root + tag + name;
+}
 class HttpError extends Error {
   readonly status: number;
   readonly wait: number;

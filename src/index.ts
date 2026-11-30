@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
-import { cp, mkdtemp, readFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { snapshot } from "./snapshot.ts";
 import { config, type Config } from "./config.ts";
 import {
   addPath,
   cargoHome,
-  ensureDir,
   exe,
   fileCommand,
   nativeHost,
@@ -13,15 +13,22 @@ import {
   run,
   rustHome,
   rustupPath,
-  scratch,
   step,
-  windows,
+  warn,
 } from "./runtime.ts";
 import { bootstrap, withDistribution } from "./distribution.ts";
 import { installTools } from "./tools.ts";
 type Version = { release: string; host: string; commit: string };
 async function versionOf(path: string): Promise<Version> {
-  const text = await run(path, ["-vV"]);
+  const lib = join(dirname(dirname(path)), "lib");
+  const variable =
+    process.platform === "darwin"
+      ? "DYLD_FALLBACK_LIBRARY_PATH"
+      : "LD_LIBRARY_PATH";
+  const text = await run(path, ["-vV"], {
+    ...process.env,
+    [variable]: [lib, process.env[variable]].filter(Boolean).join(":"),
+  });
   function get(field: string) {
     const v = new RegExp("^" + field + ": (.+)$", "m").exec(text)?.[1]?.trim();
     if (!v) throw Error("rustc did not report " + field);
@@ -34,31 +41,6 @@ async function versionOf(path: string): Promise<Version> {
   };
 }
 const compiler = (dir: string) => join(dir, "bin", "rustc" + exe);
-async function cloneExact(source: string, target: string, expected: Version) {
-  const stage = await mkdtemp(join(rustHome, "setup-rust-copy-"));
-  const tree = join(stage, "toolchain");
-  try {
-    if (process.platform === "linux")
-      await run("cp", ["-a", "--reflink=auto", source, tree]);
-    else if (process.platform === "darwin")
-      await run("cp", ["-cRp", source, tree]);
-    else await cp(source, tree, { recursive: true, verbatimSymlinks: true });
-    const copy = await versionOf(compiler(tree));
-    if (
-      copy.release !== expected.release ||
-      copy.commit !== expected.commit ||
-      copy.host !== expected.host
-    )
-      throw Error("Compiler changed while copying the toolchain");
-    try {
-      await rename(tree, target);
-    } catch (e) {
-      if (!existsSync(compiler(target))) throw e;
-    }
-  } finally {
-    await rm(stage, { recursive: true, force: true });
-  }
-}
 function toolchainOptions(c: Config) {
   return [
     "--profile",
@@ -101,7 +83,7 @@ async function main() {
     c.components.push("llvm-tools-preview");
   const selector = c.version === "latest" ? "stable" : c.version;
   const name = selector + "-" + c.host;
-  let active = name;
+  const active = name;
   const dir = join(rustHome, "toolchains", name),
     binary = compiler(dir);
   let source = "preinstalled",
@@ -128,9 +110,16 @@ async function main() {
           join(stable, "lib", "rustlib", "multirust-channel-manifest.toml"),
         )
       ) {
-        await cloneExact(stable, dir, current);
-        version = await versionOf(binary);
-        source = "runner copy";
+        try {
+          await snapshot(stable, dir, c.host);
+          version = await versionOf(binary);
+          if (version.commit !== current.commit)
+            throw Error("Runner compiler changed during setup");
+          source = "runner copy";
+        } catch (error) {
+          version = undefined;
+          warn("Could not reuse the runner compiler: " + error);
+        }
       }
     }
   }
@@ -176,7 +165,14 @@ async function main() {
         } else
           await run(
             rustup,
-            ["toolchain", "install", name, "--no-self-update", ...options],
+            [
+              "toolchain",
+              "install",
+              name,
+              "--no-self-update",
+              ...(c.host === nativeHost() ? [] : ["--force-non-host"]),
+              ...options,
+            ],
             env,
             true,
           );

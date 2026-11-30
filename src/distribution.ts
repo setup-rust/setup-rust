@@ -19,6 +19,7 @@ import {
   digest,
   IntegrityError,
   mirrors,
+  releaseAsset,
   small,
   upstream,
 } from "./network.ts";
@@ -37,19 +38,42 @@ import {
 } from "./runtime.ts";
 import boots from "./bootstrap.json" with { type: "json" };
 
-async function fromSources<T>(fn: (root: string) => Promise<T>): Promise<T> {
+type ResolveUrl = (path: string) => string;
+async function fromSources<T>(
+  selector: string,
+  fn: (url: ResolveUrl) => Promise<T>,
+  used?: (name: string) => void,
+): Promise<T> {
+  const mode = input("distribution") || "auto";
+  if (!["auto", "github"].includes(mode))
+    throw Error("distribution must be auto or github");
+  const sources: [string, ResolveUrl][] =
+    mode === "github"
+      ? []
+      : mirrors(input("mirror") || process.env.SETUP_RUST_MIRROR || "").map(
+          (root) => [
+            root === upstream ? "upstream" : "mirror",
+            (path) => root + path,
+          ],
+        );
+  if (
+    selector === "stable" ||
+    selector === "rustup" ||
+    /^1\.\d+\.\d+$/.test(selector)
+  )
+    sources.push(["github", (path) => releaseAsset(selector, path)]);
   const errors: string[] = [];
-  for (const root of mirrors(
-    input("mirror") || process.env.SETUP_RUST_MIRROR || "",
-  )) {
+  for (const [name, url] of sources) {
     try {
-      return await fn(root);
+      const value = await fn(url);
+      used?.(name);
+      return value;
     } catch (e) {
       if (e instanceof IntegrityError) throw e;
       errors.push(String(e));
     }
   }
-  throw Error(errors.join(" / "));
+  throw Error(errors.join(" / ") || "No mirrored release for " + selector);
 }
 async function verify(signature: string, file: string) {
   const verifyHome = ensureDir(join(scratch, "setup-rust-keyring"));
@@ -69,13 +93,23 @@ async function verify(signature: string, file: string) {
         .find(existsSync) || gpg;
   }
   try {
+    const msys = windows && /[\\/]Git[\\/]usr[\\/]/i.test(gpg);
+    const gpgPath = (path: string) =>
+      msys
+        ? path
+            .replace(/\\/g, "/")
+            .replace(
+              /^([A-Za-z]):/,
+              (_, drive: string) => "/" + drive.toLowerCase(),
+            )
+        : path;
     await run(gpg, [
       "--homedir",
-      verifyHome,
+      gpgPath(verifyHome),
       "--keyring",
-      join(actionRoot, "keys", "rust-release.gpg"),
-      signature,
-      file,
+      gpgPath(join(actionRoot, "keys", "rust-release.gpg")),
+      gpgPath(signature),
+      gpgPath(file),
     ]);
   } catch (e) {
     throw new IntegrityError(
@@ -90,7 +124,9 @@ export async function bootstrap() {
   const dir = await mkdtemp(join(scratch, "rustup-init-"));
   try {
     const path = join(dir, "rustup-init" + exe);
-    await fromSources((root) => download(root + desc.path, path, desc.sha256));
+    await fromSources("rustup", (url) =>
+      download(url(desc.path), path, desc.sha256),
+    );
     await chmod(path, 0o755);
     await run(
       path,
@@ -155,16 +191,21 @@ export async function withDistribution(
   const metadata = new Map<string, Buffer>();
   let fetched = false,
     cacheUsed = false;
+  let origin = "upstream";
+  const fetchFrom = <T>(fn: (url: ResolveUrl) => Promise<T>) =>
+    fromSources(selector, fn, (name) => {
+      if (name !== "upstream") origin = name;
+    });
   if (legacy) {
     const p = "/dist/rust-" + selector + "-" + host + ".tar.gz",
       dest = join(dir, basename(p));
     if (!existsSync(dest) || !existsSync(dest + ".asc")) {
-      const sum = (await fromSources((root) => small(root + p + ".sha256")))
+      const sum = (await fetchFrom((url) => small(url(p + ".sha256"))))
         .toString()
         .split(/\s+/)[0];
       await Promise.all([
-        fromSources((root) => download(root + p, dest, sum)),
-        fromSources((root) => small(root + p + ".asc")).then((b) =>
+        fetchFrom((url) => download(url(p), dest, sum)),
+        fetchFrom((url) => small(url(p + ".asc"))).then((b) =>
           writeFile(dest + ".asc", b),
         ),
       ]);
@@ -174,8 +215,8 @@ export async function withDistribution(
     artifacts.set(p, await digest(dest));
   } else {
     if (!immutable || !existsSync(cached) || !existsSync(signature)) {
-      const [raw, sig] = await fromSources((root) =>
-        Promise.all([small(root + pathname), small(root + pathname + ".asc")]),
+      const [raw, sig] = await fetchFrom((url) =>
+        Promise.all([small(url(pathname)), small(url(pathname + ".asc"))]),
       );
       const tmp = await mkdtemp(join(dir, "metadata-"));
       try {
@@ -219,7 +260,12 @@ export async function withDistribution(
           [target.url, target.hash],
           [target.zst_url, target.zst_hash],
         ]) {
-          if (url && hash && url.startsWith(upstream + "/dist/"))
+          if (
+            url &&
+            hash &&
+            (url.startsWith(upstream + "/dist/") ||
+              url.startsWith(upstream + "/cargo-dist/"))
+          )
             artifacts.set(new URL(url).pathname, hash);
         }
       }
@@ -231,7 +277,7 @@ export async function withDistribution(
       cacheUsed = true;
       return dest;
     }
-    await fromSources((root) => download(root + p, dest, hash));
+    await fetchFrom((url) => download(url(p), dest, hash));
     fetched = true;
     return dest;
   }
@@ -239,7 +285,7 @@ export async function withDistribution(
   const server = createServer(async (req, res) => {
     try {
       const path = req.url || "";
-      if (!path.startsWith(token + "/dist/") || req.method !== "GET") {
+      if (!path.startsWith(token + "/") || req.method !== "GET") {
         res.writeHead(404).end();
         return;
       }
@@ -287,5 +333,5 @@ export async function withDistribution(
     await new Promise<void>((done) => server.close(() => done()));
   }
   if (immutable && !hit && fetched) saveLater(key.key, dir);
-  return cacheUsed && !fetched ? "cache" : "upstream";
+  return cacheUsed && !fetched ? "cache" : origin;
 }

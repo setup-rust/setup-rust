@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-      - run: npm ci && npm run check && npm test && npm run build && git diff --exit-code -- dist
+      - run: npm ci && npm run check && npm test && npm run build && git diff --exit-code --stat -- dist
   native:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -78,7 +78,7 @@ jobs:
           - {os: macos-15, version: '1.49.0'}
           - {os: windows-2025, version: '1.2.0'}
           - {os: windows-11-arm, version: '1.49.0'}
-          - {os: ubuntu-24.04, version: 'nightly-2026-11-27'}
+          - {os: ubuntu-24.04, version: 'nightly-2025-03-15'}
           - {os: ubuntu-24.04, version: 'beta'}
           - {os: ubuntu-24.04, version: 'latest'}
           - {os: ubuntu-24.04, version: '1.85'}
@@ -92,7 +92,9 @@ jobs:
           rustc -vV
           cargo -V
           echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/main.rs"
-          rustc "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/main.exe"
+          flags=()
+          if [[ "$RUNNER_OS" == macOS ]]; then flags+=(-C "link-arg=-Wl,-ld_classic"); fi
+          rustc "${flags[@]}" "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/main.exe"
           "$RUNNER_TEMP/main.exe"
   targets:
     runs-on: windows-2025
@@ -110,3 +112,34 @@ jobs:
           $bytes = [IO.File]::ReadAllBytes("$pwd/hello.exe")
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)
           if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x014c) { throw 'Expected i686 executable' }
+  github-mirror:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./
+        id: rust
+        with:
+          rust-version: '1.85.1'
+          distribution: github
+          cache: 'false'
+      - shell: bash
+        env:
+          SOURCE: ${{ steps.rust.outputs.source }}
+        run: |
+          test "$SOURCE" = github
+          echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/main.rs"
+          rustc "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
+  windows-gnu:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./
+        with:
+          host: x86_64-pc-windows-gnu
+      - shell: bash
+        run: |
+          rustc -vV | grep -F 'host: x86_64-pc-windows-gnu'
+          echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/main.rs"
+          rustc "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/main.exe"
+          "$RUNNER_TEMP/main.exe"

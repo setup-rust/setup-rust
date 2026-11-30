@@ -23,6 +23,9 @@ inputs:
   cache:
     description: Reuse verified distribution archives through GitHub Actions cache.
     default: 'true'
+  distribution:
+    description: Download from Rust with fallback mirrors (auto), or use only GitHub Releases (github).
+    default: auto
   mirror:
     description: Optional HTTPS mirror with the Rust distribution directory layout.
   tool-source:
