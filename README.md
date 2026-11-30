@@ -98,11 +98,11 @@ Tools come from their publishers’ GitHub Releases. An unversioned name selects
 
 ## Supported runners
 
-| System | x64 runner | Arm64 runner | Default Rust host suffix |
-| --- | --- | --- | --- |
-| Linux | `ubuntu-24.04` | `ubuntu-24.04-arm` | `unknown-linux-gnu` |
-| macOS | `macos-15-intel` | `macos-15` | `apple-darwin` |
-| Windows | `windows-2025` | `windows-11-arm` | `pc-windows-msvc` |
+| System | x64 runner | Oldest x64 release tested | Arm64 runner | Oldest Arm64 release tested |
+| --- | --- | --- | --- | --- |
+| Linux (GNU) | `ubuntu-24.04` | 1.0.0 | `ubuntu-24.04-arm` | 1.9.0 |
+| macOS | `macos-15-intel` | 1.0.0 | `macos-15` | 1.49.0 |
+| Windows (MSVC) | `windows-2025` | 1.2.0 | `windows-11-arm` | 1.49.0 |
 
 Version availability depends on the upstream compiler, Cargo and standard library for the requested host. Older releases may also need period-compatible libraries and linkers. Rust 1.49 on Arm64 macOS can link with the current stable toolchain’s `ld64.lld` using `-C link-arg=-fuse-ld=<path>`. The Rust 1.0 Intel macOS test uses Xcode 16, `-C link-args=-Wl,-ld_classic -C prefer-dynamic` and the toolchain libraries on `DYLD_FALLBACK_LIBRARY_PATH`. Early Windows MSVC releases need the Visual C++ developer environment activated so rustc can locate Microsoft’s linker and libraries. Self-hosted runners need Node 24 action support, a system linker and `gpgv` for distribution downloads. Windows can use the copy of `gpgv` from Git for Windows. The action can bootstrap rustup if absent.
 
