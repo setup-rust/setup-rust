@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkRelease, preferGzip } from "../src/distribution.ts";
+import { minimalArchives } from "../src/minimal.ts";
+import { checkRelease } from "../src/distribution.ts";
 import { download, IntegrityError, releaseAsset } from "../src/network.ts";
 
 test("signed manifest identifies the requested release and channel", () => {
@@ -55,48 +56,31 @@ test("a digest mismatch leaves no archive and is never retried", async (t) => {
   }
 });
 
-test("prefer gzip only for available verified host archives and preserve other formats", async () => {
+test("parallel installation requires a fully described native minimal profile", () => {
   const host = "x86_64-unknown-linux-gnu";
-  const hash = "a".repeat(64);
-  const target = (name: string) => ({
+  const names = ["rustc", "cargo", "rust-std"];
+  const components = names.map((pkg) => ({ pkg, target: host }));
+  const target = {
     available: true,
-    url: "https://static.rust-lang.org/dist/" + name + ".tar.gz",
-    hash,
-    xz_url: "https://static.rust-lang.org/dist/" + name + ".tar.xz",
-    xz_hash: hash,
-  });
-  const cargo = target("cargo"),
-    rustc = target("rustc"),
-    other = target("other");
-  const std = {
-    ...target("std"),
-    zst_url: "https://static.rust-lang.org/dist/std.tar.zst",
+    xz_url: "https://static.rust-lang.org/dist/package.tar.xz",
+    xz_hash: "a".repeat(64),
+    components,
   };
   const manifest = {
     date: "",
-    pkg: {
-      cargo: { version: "", target: { [host]: cargo, other } },
-      rustc: { version: "", target: { [host]: rustc } },
-      "rust-std": { version: "", target: { [host]: std } },
-    },
+    profiles: { minimal: [...names, "rust-mingw"] },
+    pkg: Object.fromEntries(
+      ["rust", ...names].map((pkg) => [
+        pkg,
+        { version: "", target: { [host]: target } },
+      ]),
+    ),
   };
-  const seen: string[] = [];
-  assert.equal(
-    await preferGzip(manifest, host, async (path, expected) => {
-      assert.equal(expected, hash);
-      seen.push(path);
-      return path.includes("rustc");
-    }),
-    true,
-  );
-  assert.deepEqual(seen.sort(), ["/dist/cargo.tar.gz", "/dist/rustc.tar.gz"]);
-  assert.equal(rustc.xz_url, undefined);
-  assert.equal(rustc.hash, hash);
-  assert.ok(cargo.xz_url && other.xz_url && std.zst_url);
-  await assert.rejects(
-    preferGzip(manifest, host, async () => {
-      throw new IntegrityError("checksum");
-    }),
-    IntegrityError,
-  );
+  assert.equal(minimalArchives(manifest, host)?.length, 3);
+  assert.equal(minimalArchives(manifest, "another-host"), undefined);
+  components.push({ pkg: "rust-mingw", target: host });
+  assert.equal(minimalArchives(manifest, host), undefined);
+  components.pop();
+  target.xz_url = "https://example.org/dist/package.tar.xz";
+  assert.equal(minimalArchives(manifest, host), undefined);
 });

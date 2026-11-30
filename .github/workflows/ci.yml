@@ -54,11 +54,20 @@ jobs:
           rustup toolchain uninstall stable
           rustc "+$PIN" "$RUNNER_TEMP/hello.rs" -o "$RUNNER_TEMP/independent.exe"
           "$RUNNER_TEMP/independent.exe"
+      - name: Install a cold minimal toolchain
+        uses: ./
+        with:
+          rust-version: '1.85.1'
+      - name: Check rustup component management
+        shell: bash
+        run: |
+          rustup component list --installed --toolchain 1.85.1
+          rustup component remove cargo --toolchain 1.85.1
       - name: Install compiler and tools
         uses: ./
         with:
           rust-version: '1.85.1'
-          components: rustfmt, clippy
+          components: cargo, rustfmt, clippy
           tools: cargo-hack, cargo-nextest
       - name: Test a crate
         shell: bash

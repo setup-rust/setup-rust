@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { snapshot } from "./snapshot.ts";
+import { IntegrityError } from "./network.ts";
 import { config, type Config } from "./config.ts";
 import {
   addPath,
@@ -124,7 +125,19 @@ async function main() {
     process.env.RUNNER_ENVIRONMENT === "github-hosted"
   ) {
     const stable = join(rustHome, "toolchains", "stable-" + c.host);
-    if (existsSync(compiler(stable))) {
+    const metadata = join(
+      stable,
+      "lib",
+      "rustlib",
+      "multirust-channel-manifest.toml",
+    );
+    const manifest = existsSync(metadata)
+      ? await readFile(metadata, "utf8").catch(() => "")
+      : "";
+    const recorded = /^\[pkg\.rustc\]\r?\nversion = "(1\.\d+\.\d+) /m.exec(
+      manifest,
+    )?.[1];
+    if ((!recorded || recorded === selector) && existsSync(compiler(stable))) {
       const current = await versionOf(compiler(stable));
       if (
         current.release === selector &&
@@ -200,6 +213,17 @@ async function main() {
             ],
             env,
             true,
+          );
+      },
+      async (binary, release, commit) => {
+        const installed = await versionOf(binary);
+        if (
+          installed.host !== c.host ||
+          installed.release !== release ||
+          (commit && !installed.commit.startsWith(commit))
+        )
+          throw new IntegrityError(
+            "Staged compiler does not match its signed release",
           );
       },
       candidate
