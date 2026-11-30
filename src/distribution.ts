@@ -178,10 +178,6 @@ export async function withDistribution(
 ) {
   const immutable = /^(1\.\d+\.\d+|nightly-\d{4}-\d\d-\d\d)$/.test(selector);
   const key = cacheInfo(JSON.stringify([selector, host, options]));
-  const hit =
-    immutable &&
-    !existsSync(join(key.path, "manifest")) &&
-    (await restore(key.key, key.path));
   const dir = ensureDir(key.path),
     cached = join(dir, "manifest"),
     signature = cached + ".asc";
@@ -199,6 +195,11 @@ export async function withDistribution(
   if (legacy) {
     const p = "/dist/rust-" + selector + "-" + host + ".tar.gz",
       dest = join(dir, basename(p));
+    if (!existsSync(dest))
+      await Promise.all([
+        restore(key.key, dest, 1024 ** 3),
+        restore(key.key, dest + ".asc", 65536),
+      ]);
     if (!existsSync(dest) || !existsSync(dest + ".asc")) {
       const sum = (await fetchFrom((url) => small(url(p + ".sha256"))))
         .toString()
@@ -214,6 +215,12 @@ export async function withDistribution(
     await verify(dest + ".asc", dest);
     artifacts.set(p, await digest(dest));
   } else {
+    if (immutable && (!existsSync(cached) || !existsSync(signature))) {
+      await Promise.all([
+        restore(key.key, cached, 8 * 1024 ** 2),
+        restore(key.key, signature, 65536),
+      ]);
+    }
     if (!immutable || !existsSync(cached) || !existsSync(signature)) {
       const [raw, sig] = await fetchFrom((url) =>
         Promise.all([small(url(pathname)), small(url(pathname + ".asc"))]),
@@ -273,6 +280,7 @@ export async function withDistribution(
   const pending = new Map<string, Promise<string>>();
   async function archive(p: string, hash: string) {
     const dest = join(dir, basename(p));
+    if (immutable && !existsSync(dest)) await restore(key.key, dest, 1024 ** 3);
     if (existsSync(dest) && (await digest(dest)) === hash) {
       cacheUsed = true;
       return dest;
@@ -332,6 +340,6 @@ export async function withDistribution(
     server.closeAllConnections();
     await new Promise<void>((done) => server.close(() => done()));
   }
-  if (immutable && !hit && fetched) saveLater(key.key, dir);
+  if (immutable && fetched) saveLater(key.key, dir);
   return cacheUsed && !fetched ? "cache" : origin;
 }

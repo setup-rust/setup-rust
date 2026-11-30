@@ -87,13 +87,29 @@ jobs:
       - uses: ./
         with:
           rust-version: ${{ matrix.version }}
+      - name: Activate the Visual C++ linker for early Rust
+        if: runner.os == 'Windows' && matrix.version == '1.2.0'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -DevCmdArguments '-arch=x64 -host_arch=x64' -SkipAutomaticLocation
+          "LIB=$env:LIB" >> $env:GITHUB_ENV
+          "INCLUDE=$env:INCLUDE" >> $env:GITHUB_ENV
+          "RUST_MSVC_LINKER=$((Get-Command link.exe).Source)" >> $env:GITHUB_ENV
       - shell: bash
         run: |
           rustc -vV
           cargo -V
           echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/main.rs"
           flags=()
-          if [[ "$RUNNER_OS" == macOS ]]; then flags+=(-C "link-arg=-Wl,-ld_classic"); fi
+          if [[ -n "${RUST_MSVC_LINKER:-}" ]]; then flags+=(-C "linker=$RUST_MSVC_LINKER"); fi
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            xcode=$(find /Applications -maxdepth 1 -name 'Xcode_16*.app' | sort | tail -1)
+            if [[ -n "$xcode" ]]; then export DEVELOPER_DIR="$xcode/Contents/Developer"; fi
+            flags+=(-C "link-args=-Wl,-ld_classic")
+          fi
           rustc "${flags[@]}" "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/main.exe"
           "$RUNNER_TEMP/main.exe"
   targets:
@@ -143,3 +159,26 @@ jobs:
           echo 'fn main() { println!("ready"); }' > "$RUNNER_TEMP/main.rs"
           rustc "$RUNNER_TEMP/main.rs" -o "$RUNNER_TEMP/main.exe"
           "$RUNNER_TEMP/main.exe"
+  seed-cache:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./
+        with:
+          rust-version: '1.86.0'
+  restore-cache:
+    needs: seed-cache
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./
+        id: rust
+        with:
+          rust-version: '1.86.0'
+      - shell: bash
+        env:
+          SOURCE: ${{ steps.rust.outputs.source }}
+        run: |
+          test "$SOURCE" = cache
+          cargo +1.86.0 -V
