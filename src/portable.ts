@@ -81,7 +81,13 @@ async function linkProgram(compiler: string, required = false) {
   try {
     const file = join(dir, "probe.rs");
     await writeFile(file, "fn main() {}");
-    await run(compiler, [file, "-o", join(dir, "probe.exe")]);
+    await run(
+      compiler,
+      [file, "-o", join(dir, "probe.exe")],
+      process.env,
+      false,
+      required ? 60000 : 10000,
+    );
     return true;
   } catch (error) {
     if (required) throw error;
@@ -140,7 +146,18 @@ async function alpineLinker(host: string) {
   ok("Linker", "Alpine GCC · " + host);
 }
 
-async function unixLinker(host: string) {
+async function darwinSysroot(compiler: string, host: string) {
+  const active = dirname(dirname(compiler));
+  if (existsSync(join(active, "lib", "rustlib", host, "bin", "rust-lld")))
+    return active;
+  const asset = (
+    assets.rustc as Record<string, { url: string; sha256: string }>
+  )[host];
+  const dir = join(root, "lld-1.85.1-" + host);
+  await install(dir, (stage) => unpack(asset.url, asset.sha256, stage, 1));
+  return join(dir, "rustc");
+}
+async function unixLinker(compiler: string, host: string) {
   const arch = host.split("-")[0];
   const linux = process.platform === "linux";
   const key = arch + (linux ? "-linux" : "-macos");
@@ -148,7 +165,13 @@ async function unixLinker(host: string) {
     key
   ];
   if (!asset) throw Error("No portable linker for " + host);
-  const dir = join(root, "zig-0.15.2-" + host);
+  const darwin = process.platform === "darwin";
+  if (darwin)
+    fileCommand(
+      "SETUP_RUST_DARWIN_SYSROOT",
+      await darwinSysroot(compiler, host),
+    );
+  const dir = join(root, (darwin ? "zig-clang-0.15.2-" : "zig-0.15.2-") + host);
   const bin = join(dir, "bin");
   await install(dir, async (stage) => {
     await unpack(asset.url, asset.sha256, stage, 1);
@@ -185,6 +208,19 @@ async function unixLinker(host: string) {
         '#!/bin/sh\nexec "${0%/*}/../zig" ld.lld "$@"\n',
         { mode: 0o755 },
       );
+    } else if (darwin) {
+      for (const name of ["c", "m", "pthread", "dl"])
+        await symlink(
+          "../lib/libc/darwin/libSystem.tbd",
+          join(tools, "lib" + name + ".tbd"),
+        );
+      await writeFile(
+        join(tools, "ld64.lld"),
+        '#!/bin/sh\nexport DYLD_FALLBACK_LIBRARY_PATH="$SETUP_RUST_DARWIN_SYSROOT/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"\nexec "$SETUP_RUST_DARWIN_SYSROOT/lib/rustlib/' +
+          host +
+          '/bin/rust-lld" -flavor darwin "$@"\n',
+        { mode: 0o755 },
+      );
     } else if (linux) {
       const multiarch = arch + "-linux-gnu";
       const locations = [
@@ -212,6 +248,20 @@ async function unixLinker(host: string) {
         cmd === "ar" || cmd === "ranlib"
           ? ""
           : " -target " + target + ' -L"${0%/*}"';
+      if (darwin && cmd === "cc") {
+        const triple =
+          arch === "x86_64"
+            ? "x86_64-apple-macosx10.12"
+            : "arm64-apple-macosx11.0";
+        await writeFile(
+          join(tools, name),
+          '#!/bin/sh\nexec "${0%/*}/../zig" clang --target=' +
+            triple +
+            ' -mlinker-version=1000 --ld-path="${0%/*}/ld64.lld" -resource-dir "${0%/*}/../lib" -L"${0%/*}" -L"${0%/*}/../lib/libc/darwin" "$@"\n',
+          { mode: 0o755 },
+        );
+        continue;
+      }
       if (armGnu && cmd === "cc") {
         await writeFile(
           join(tools, name),
@@ -336,7 +386,7 @@ export async function installPortableLinker(compiler: string, host: string) {
     existsSync("/etc/alpine-release")
   )
     await alpineLinker(host);
-  else await unixLinker(host);
+  else await unixLinker(compiler, host);
 }
 
 function children(dir: string) {
@@ -423,13 +473,21 @@ export async function ensureLinker(
     .update(JSON.stringify([host, commit, assets]))
     .digest("hex");
   const receipt = join(root, "verified", key);
-  if (existsSync(receipt)) {
-    await installPortableLinker(compiler, host);
-    return;
-  }
-  if (await linkProgram(compiler)) return;
+  const verified = existsSync(receipt);
+  const reselectDarwin =
+    process.platform === "darwin" && !!process.env.SETUP_RUST_DARWIN_SYSROOT;
+  if (!verified && !reselectDarwin && (await linkProgram(compiler))) return;
   await installPortableLinker(compiler, host);
-  await linkProgram(compiler, true);
-  await mkdir(dirname(receipt), { recursive: true });
-  await writeFile(receipt, "");
+  if (!verified) {
+    await linkProgram(compiler, true);
+    await mkdir(dirname(receipt), { recursive: true });
+    await writeFile(receipt, "");
+  }
+  if (process.platform === "linux") {
+    fileCommand("SETUP_RUST_LINKER_HOST", host);
+    fileCommand(
+      "SETUP_RUST_LINKER_BIN",
+      (process.env.PATH || "").split(delimiter)[0],
+    );
+  }
 }

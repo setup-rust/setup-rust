@@ -29,6 +29,14 @@
     "aarch64-pc-windows-msvc": {
       "url": "https://static.rust-lang.org/dist/2025-03-18/rustc-1.85.1-aarch64-pc-windows-msvc.tar.xz",
       "sha256": "c0c58124d10285a608ae0cb2cc24d95395ad337e5bc54d9b3a46a59845e8be49"
+    },
+    "aarch64-apple-darwin": {
+      "url": "https://static.rust-lang.org/dist/2025-03-18/rustc-1.85.1-aarch64-apple-darwin.tar.xz",
+      "sha256": "93a6fd55cf1a88bb50e133c5bdb629197b80ad0ccab128ce3a84902992786b4c"
+    },
+    "x86_64-apple-darwin": {
+      "url": "https://static.rust-lang.org/dist/2025-03-18/rustc-1.85.1-x86_64-apple-darwin.tar.xz",
+      "sha256": "d65d59e3687fd92d16bd69c92d4b5a2639ccafacba887d9bc0da1dea56b56018"
     }
   },
   "armSysroot": [

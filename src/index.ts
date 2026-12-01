@@ -12,6 +12,7 @@ import {
   fileCommand,
   nativeHost,
   linuxContainer,
+  standardLinuxLinker,
   ok,
   run,
   rustHome,
@@ -267,7 +268,10 @@ async function main() {
     source,
   }))
     fileCommand(key, value, "GITHUB_OUTPUT");
-  if (process.env.RUNNER_ENVIRONMENT === "self-hosted" || linuxContainer) {
+  if (
+    (process.env.RUNNER_ENVIRONMENT === "self-hosted" || linuxContainer) &&
+    !standardLinuxLinker(c.host)
+  ) {
     const portable =
       require("./portable.cjs") as typeof import("./portable.ts");
     await portable.ensureLinker(binary, c.host, version.commit);

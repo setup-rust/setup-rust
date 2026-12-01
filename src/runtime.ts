@@ -153,3 +153,24 @@ export function ensureDir(path: string) {
   mkdirSync(path, { recursive: true });
   return path;
 }
+export function standardLinuxLinker(host: string) {
+  if (process.platform !== "linux") return false;
+  const path = (process.env.PATH || "").split(":");
+  const managed = process.env.SETUP_RUST_LINKER_BIN;
+  if (
+    managed &&
+    process.env.SETUP_RUST_LINKER_HOST === host &&
+    path.includes(managed) &&
+    existsSync(join(managed, "cc"))
+  )
+    return true;
+  const lib = join("/usr/lib", host.split("-")[0] + "-linux-gnu");
+  return (
+    host.endsWith("-linux-gnu") &&
+    path.includes("/usr/bin") &&
+    existsSync("/usr/bin/cc") &&
+    existsSync("/usr/bin/ld") &&
+    existsSync(join(lib, "Scrt1.o")) &&
+    existsSync(join(lib, "libc.so"))
+  );
+}
