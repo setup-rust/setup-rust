@@ -52,5 +52,9 @@
   "mingw": {
     "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-msvcrt-x86_64.zip",
     "sha256": "17db10bd2c0bcbf55e5e4382475190165d0fc90dfe52ca165a51f1dfb1ca19c8"
+  },
+  "mingwRuntime": {
+    "url": "https://static.rust-lang.org/dist/2025-03-18/rust-mingw-1.85.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "1fd0579d34ba9e8db2a832fb3a2f4ac9578facadf043b6d8a37be76c4ccb26bf"
   }
 }

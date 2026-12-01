@@ -270,7 +270,7 @@ async function main() {
   if (process.env.RUNNER_ENVIRONMENT === "self-hosted" || linuxContainer) {
     const portable =
       require("./portable.cjs") as typeof import("./portable.ts");
-    await portable.ensureLinker(binary, c.host);
+    await portable.ensureLinker(binary, c.host, version.commit);
   }
   for (const v of c.components) ok("Component", v);
   for (const v of c.targets) ok("Target", v);

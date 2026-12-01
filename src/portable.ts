@@ -1,4 +1,5 @@
-import { constants, existsSync, accessSync } from "node:fs";
+import { constants, existsSync, accessSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import {
   readFile,
   copyFile,
@@ -100,7 +101,7 @@ async function alpineLinker(host: string) {
     await run(
       apk,
       [
-        ...(modern ? ["--usermode"] : []),
+        ...(modern && process.getuid?.() !== 0 ? ["--usermode"] : []),
         "--root",
         stage,
         "--initdb",
@@ -295,9 +296,33 @@ export async function installPortableLinker(compiler: string, host: string) {
   if (windows) {
     if (host === "x86_64-pc-windows-gnu") {
       const dir = join(root, "llvm-mingw-20261117-x64");
-      await install(dir, (stage) =>
-        unpack(assets.mingw.url, assets.mingw.sha256, stage, 1),
-      );
+      await install(dir, async (stage) => {
+        await unpack(assets.mingw.url, assets.mingw.sha256, stage, 1);
+        // Rust's GNU target requests the GCC unwind and builtins libraries by name.
+        const runtime = join(stage, "rust-mingw");
+        await mkdir(runtime);
+        await unpack(
+          assets.mingwRuntime.url,
+          assets.mingwRuntime.sha256,
+          runtime,
+          1,
+        );
+        const libs = join(
+          runtime,
+          "rust-mingw",
+          "lib",
+          "rustlib",
+          host,
+          "lib",
+          "self-contained",
+        );
+        for (const name of ["libgcc.a", "libgcc_eh.a"])
+          await copyFile(
+            join(libs, name),
+            join(stage, "x86_64-w64-mingw32", "lib", name),
+          );
+        await rm(runtime, { recursive: true, force: true });
+      });
       addPath(join(dir, "bin"));
       ok("Linker", "LLVM-MinGW · " + host);
       return;
@@ -314,7 +339,62 @@ export async function installPortableLinker(compiler: string, host: string) {
   else await unixLinker(host);
 }
 
-export async function ensureLinker(compiler: string, host: string) {
+function children(dir: string) {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => join(dir, e.name));
+  } catch {
+    return [];
+  }
+}
+function hasMsvc(host: string) {
+  const arch = host.startsWith("aarch64-") ? "arm64" : "x64";
+  const roots = [
+    ...new Set(
+      [process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].filter(
+        (p): p is string => !!p,
+      ),
+    ),
+  ];
+  const libs = (process.env.LIB || "").split(";").filter(Boolean);
+  if (
+    onPath("link.exe") &&
+    ["libcmt.lib", "kernel32.lib", "ucrt.lib"].every((name) =>
+      libs.some((p) => existsSync(join(p, name))),
+    )
+  )
+    return true;
+  if (
+    !roots.some((p) =>
+      children(join(p, "Windows Kits", "10", "Lib")).some(
+        (v) =>
+          existsSync(join(v, "um", arch, "kernel32.lib")) &&
+          existsSync(join(v, "ucrt", arch, "ucrt.lib")),
+      ),
+    )
+  )
+    return false;
+  return roots.some((p) =>
+    children(join(p, "Microsoft Visual Studio")).some((year) =>
+      children(year).some((edition) =>
+        children(join(edition, "VC", "Tools", "MSVC")).some(
+          (v) =>
+            existsSync(join(v, "lib", arch, "libcmt.lib")) &&
+            ["Host" + arch, "Hostx64", "Hostx86"].some((h) =>
+              existsSync(join(v, "bin", h, arch, "link.exe")),
+            ),
+        ),
+      ),
+    ),
+  );
+}
+export async function ensureLinker(
+  compiler: string,
+  host: string,
+  commit: string,
+) {
+  if (windows && host.endsWith("-msvc") && hasMsvc(host)) return;
   if (process.platform === "linux" && onPath("cc")) {
     const arch = host.split("-")[0];
     const roots = ["/usr/lib/" + arch + "-linux-gnu", "/usr/lib64", "/usr/lib"];
@@ -330,10 +410,26 @@ export async function ensureLinker(compiler: string, host: string) {
   if (
     process.platform === "darwin" &&
     onPath("cc") &&
-    existsSync("/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk")
+    (existsSync("/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk") ||
+      existsSync(
+        join(
+          process.env.DEVELOPER_DIR || "/var/db/xcode_select_link",
+          "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+        ),
+      ))
   )
     return;
+  const key = createHash("sha256")
+    .update(JSON.stringify([host, commit, assets]))
+    .digest("hex");
+  const receipt = join(root, "verified", key);
+  if (existsSync(receipt)) {
+    await installPortableLinker(compiler, host);
+    return;
+  }
   if (await linkProgram(compiler)) return;
   await installPortableLinker(compiler, host);
   await linkProgram(compiler, true);
+  await mkdir(dirname(receipt), { recursive: true });
+  await writeFile(receipt, "");
 }
