@@ -11,10 +11,6 @@
     "x86_64-linux": {
       "url": "https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz",
       "sha256": "02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239"
-    },
-    "aarch64-linux": {
-      "url": "https://ziglang.org/download/0.15.2/zig-aarch64-linux-0.15.2.tar.xz",
-      "sha256": "958ed7d1e00d0ea76590d27666efbf7a932281b3d7ba0c6b01b0ff26498f667f"
     }
   },
   "xwin": {
@@ -30,5 +26,23 @@
       "url": "https://static.rust-lang.org/dist/2025-03-18/rustc-1.85.1-aarch64-pc-windows-msvc.tar.xz",
       "sha256": "c0c58124d10285a608ae0cb2cc24d95395ad337e5bc54d9b3a46a59845e8be49"
     }
-  }
+  },
+  "armGnu": {
+    "url": "https://developer.arm.com/-/media/Files/downloads/gnu/14.3.rel1/binrel/arm-gnu-toolchain-14.3.rel1-aarch64-aarch64-none-linux-gnu.tar.xz",
+    "sha256": "7f4ca1d3b773c41b031019d1249b2c58e6beb470eeabacfa0a0813c5e8bb7e5b"
+  },
+  "armSysroot": [
+    {
+      "url": "https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-aarch64-2.17-h68829e0_18.conda",
+      "sha256": "1e478bfd87c296829e62f0cae37e591568c2dcfc90ee6228c285bb1c7130b915"
+    },
+    {
+      "url": "https://conda.anaconda.org/conda-forge/noarch/kernel-headers_linux-aarch64-4.18.0-h05a177a_18.conda",
+      "sha256": "99731884b26d5801c931f6ed4e1d40f0d1b2efc60ab2d1d49e9b3a6508a390df"
+    },
+    {
+      "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-14.4.0-hd845b83_7.conda",
+      "sha256": "f5bdbcc7bdf68665629afcba29af0e7b10d24c5698a2a3272660d3c202cebfb2"
+    }
+  ]
 }

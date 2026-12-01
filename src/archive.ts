@@ -1,14 +1,74 @@
 import { createReadStream, createWriteStream } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { createZstdDecompress } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { x } from "tar";
 import { XzReadableStream } from "xz-decompress";
 import { unzipSync } from "fflate";
 
 export async function unpack(path: string, directory: string, strip = 0) {
+  if (path.endsWith(".conda")) {
+    const [payload] = Object.values(
+      unzipSync(await readFile(path), {
+        filter: (entry) => /^pkg-[\w.-]+\.tar\.zst$/.test(entry.name),
+      }),
+    );
+    if (!payload) throw Error("Missing sysroot payload in " + basename(path));
+    const stream = Readable.from([payload]).pipe(createZstdDecompress());
+    if (basename(path).startsWith("libgcc-")) {
+      await x({
+        input: stream,
+        cwd: directory,
+        strict: true,
+        filter(name, entry) {
+          if (name !== "lib/libgcc_s.so.1" || entry.type !== "File")
+            return false;
+          entry.path = "bin/libgcc_s.so";
+          return true;
+        },
+      });
+      return;
+    }
+    const prefix = "aarch64-conda-linux-gnu/sysroot/";
+    const sysroot = resolve(directory, prefix);
+    const links: [string, string][] = [];
+    await x({
+      input: stream,
+      cwd: directory,
+      strict: true,
+      filter(name, entry) {
+        if (!name.startsWith(prefix) || name.split("/").includes(".."))
+          return false;
+        if (
+          !/^(?:usr\/(?:include|lib(?:64)?)|lib(?:64)?)(?:\/|$)/.test(
+            name.slice(prefix.length),
+          )
+        )
+          return false;
+        if (entry.type !== "SymbolicLink") return true;
+        const path = resolve(directory, name);
+        if (!entry.linkpath) throw Error("Empty sysroot link " + name);
+        const target = entry.linkpath.startsWith("/")
+          ? resolve(sysroot, "." + entry.linkpath)
+          : resolve(dirname(path), entry.linkpath);
+        if (!target.startsWith(sysroot + "/"))
+          throw Error("Invalid sysroot symlink " + name);
+        links.push([path, relative(dirname(path), target)]);
+        return false;
+      },
+    });
+    // Materialize links after files so chains of library SONAME links can resolve.
+    for (const [path, target] of links.sort(
+      ([a], [b]) => b.length - a.length,
+    )) {
+      await mkdir(dirname(path), { recursive: true });
+      await symlink(target, path);
+    }
+    return;
+  }
   if (!path.endsWith(".xz")) {
     await x({ file: path, cwd: directory, strip, strict: true });
     return;

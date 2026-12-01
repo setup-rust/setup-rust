@@ -37,8 +37,23 @@ export function fileCommand(
   if (file) appendFileSync(file, key + "=" + value + "\n");
   if (destination === "GITHUB_ENV") process.env[key] = value;
 }
+export const linuxContainer =
+  process.platform === "linux" && existsSync("/.dockerenv");
+let wroteContainerPath = false;
 export function addPath(dir: string) {
   if (/[\r\n]/.test(dir)) throw Error("Invalid tool directory");
+  // The runner can miss the base PATH of a container image without ENV PATH.
+  if (linuxContainer && !wroteContainerPath && process.env.GITHUB_PATH) {
+    const paths = (process.env.PATH || "")
+      .split(":")
+      .filter((path) => path.startsWith("/") && !/[\r\n]/.test(path));
+    if (paths.length)
+      appendFileSync(
+        process.env.GITHUB_PATH,
+        paths.reverse().join("\n") + "\n",
+      );
+    wroteContainerPath = true;
+  }
   process.env.PATH = dir + delimiter + (process.env.PATH || "");
   if (process.env.GITHUB_PATH)
     appendFileSync(process.env.GITHUB_PATH, dir + "\n");

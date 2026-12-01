@@ -59,20 +59,54 @@ async function unpack(url: string, sha: string, stage: string, strip = 0) {
   await archive.unpack(file, stage, strip);
   await rm(file);
 }
-async function linkProgram(compiler: string) {
+async function linkProgram(compiler: string, required = false) {
   const dir = await mkdtemp(join(scratch || tmpdir(), "rust-link-"));
   try {
     const file = join(dir, "probe.rs");
     await writeFile(file, "fn main() {}");
     await run(compiler, [file, "-o", join(dir, "probe.exe")]);
     return true;
-  } catch {
+  } catch (error) {
+    if (required) throw error;
     return false;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
+async function armGnuLinker() {
+  const dir = join(root, "arm-gnu-14.3.rel1");
+  await install(dir, async (stage) => {
+    await unpack(assets.armGnu.url, assets.armGnu.sha256, stage, 1);
+    for (const asset of assets.armSysroot)
+      await unpack(asset.url, asset.sha256, stage);
+    const bin = join(stage, "bin");
+    for (const [name, command] of Object.entries({
+      cc: "gcc",
+      gcc: "gcc",
+      "c++": "g++",
+      "g++": "g++",
+      ar: "ar",
+      ranlib: "ranlib",
+      ld: "ld",
+    })) {
+      const executable = "aarch64-none-linux-gnu-" + command;
+      if (command === "gcc" || command === "g++") {
+        await writeFile(
+          join(bin, name),
+          '#!/bin/sh\nexec "${0%/*}/' +
+            executable +
+            '" --sysroot="${0%/*}/../aarch64-conda-linux-gnu/sysroot" -L"${0%/*}" "$@"\n',
+          { mode: 0o755 },
+        );
+      } else await symlink(executable, join(bin, name));
+    }
+  });
+  addPath(join(dir, "bin"));
+  ok("Linker", "Arm GNU Toolchain 14.3 · aarch64-unknown-linux-gnu");
+}
+
 async function unixLinker(host: string) {
+  if (host === "aarch64-unknown-linux-gnu") return armGnuLinker();
   const arch = host.split("-")[0];
   const linux = process.platform === "linux";
   const key = arch + (linux ? "-linux" : "-macos");
@@ -216,8 +250,5 @@ export async function ensureLinker(compiler: string, host: string) {
     return;
   if (await linkProgram(compiler)) return;
   await installPortableLinker(compiler, host);
-  if (!(await linkProgram(compiler)))
-    throw Error(
-      "The installed linker could not link a native Rust program on " + host,
-    );
+  await linkProgram(compiler, true);
 }
