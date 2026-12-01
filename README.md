@@ -26,8 +26,6 @@ Set up Rust with the components, compilation targets and Cargo tools you need to
 
 ## :cloud: OS/Platform Support
 
-For Ubuntu Slim or automatic tool installation on a clean self-hosted runner, use `setup-rust/setup-rust@main`.
-
 ### GitHub-Hosted Runners
 
 Set `runs-on` to the label for your OS and architecture.
@@ -226,7 +224,7 @@ jobs:
   run: cargo build --target i686-pc-windows-msvc
 ```
 
-On a self-hosted Windows runner, the `main` version can install the MSVC runtime and Windows SDK libraries for native Rust builds. The automatic download accepts Microsoft’s license terms. [Microsoft license directory](https://visualstudio.microsoft.com/license-terms/)
+On self-hosted Windows runners, the action installs the MSVC runtime and Windows SDK libraries when a native Rust build needs them. The automatic download accepts Microsoft’s license terms. [Microsoft license directory](https://visualstudio.microsoft.com/license-terms/)
 
 For GNU on an x64 Windows runner, specify `host: x86_64-pc-windows-gnu`. You can also specify the host in a pin, such as `rust-version: '1.85.1-x86_64-pc-windows-gnu'`.
 
