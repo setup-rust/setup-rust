@@ -70,6 +70,8 @@ Check out your repository before the setup step to use its `rust-toolchain.toml`
 
 ## :heavy_plus_sign: Component and Target Support
 
+With `nightly`, setup-rust can use an earlier nightly from the previous 21 days when a requested component or target is unavailable. Use a dated nightly to require a specific build.
+
 Use `components` for Rust tools such as Clippy and rustfmt. Use `targets` to build for platforms such as WebAssembly. Separate multiple values with commas.
 
 ```yaml

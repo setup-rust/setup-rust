@@ -11,12 +11,14 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { parse } from "smol-toml";
 import { installMinimal, type Manifest } from "./minimal.ts";
 import { cacheInfo, restore, saveLater } from "./cache.ts";
 import {
   download,
   digest,
+  HttpError,
   IntegrityError,
   mirrors,
   releaseAsset,
@@ -32,10 +34,14 @@ import {
   input,
   nativeHost,
   run,
+  rustHome,
   scratch,
   windows,
+  warn,
 } from "./runtime.ts";
 import boots from "./bootstrap.json" with { type: "json" };
+export { IntegrityError };
+export class SignatureError extends IntegrityError {}
 
 type ResolveUrl = (path: string) => string;
 async function fromSources<T>(
@@ -62,6 +68,8 @@ async function fromSources<T>(
   )
     sources.push(["github", (path) => releaseAsset(selector, path)]);
   const errors: string[] = [];
+  let missing = true;
+  let lastError: unknown;
   for (const [name, url] of sources) {
     try {
       const value = await fn(url);
@@ -69,9 +77,12 @@ async function fromSources<T>(
       return value;
     } catch (e) {
       if (e instanceof IntegrityError) throw e;
+      missing &&= e instanceof HttpError && e.status === 404;
+      lastError = e;
       errors.push(String(e));
     }
   }
+  if (missing && lastError) throw lastError;
   throw Error(errors.join(" / ") || "No mirrored release for " + selector);
 }
 async function verify(signature: string, file: string) {
@@ -122,12 +133,12 @@ async function verify(signature: string, file: string) {
         );
         return;
       } catch (error) {
-        throw new IntegrityError(
+        throw new SignatureError(
           "Rust release signature verification failed: " + String(error),
         );
       }
     }
-    throw new IntegrityError(
+    throw new SignatureError(
       "Rust release signature verification failed: " + String(e),
     );
   }
@@ -159,6 +170,32 @@ export async function bootstrap() {
     addPath(join(cargoHome, "bin"));
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+}
+// A moving manifest and its detached signature can reach a CDN edge separately.
+export async function signedChannelPair<T>(
+  moving: boolean,
+  read: (refresh: boolean) => Promise<T>,
+  pause: (ms: number) => Promise<unknown> = delay,
+): Promise<T> {
+  const waits = [2000, 8000, 30000, 60000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read(attempt > 0);
+    } catch (error) {
+      if (
+        !moving ||
+        !(error instanceof SignatureError) ||
+        attempt >= waits.length
+      )
+        throw error;
+      warn(
+        "Rust channel signature did not match. Refreshing release metadata in " +
+          waits[attempt] / 1000 +
+          "s.",
+      );
+      await pause(waits[attempt]);
+    }
   }
 }
 const sha = (b: Buffer | string) =>
@@ -207,6 +244,7 @@ export async function withDistribution(
   const pathname = manifestPath(selector),
     artifacts = new Map<string, string>();
   const metadata = new Map<string, Buffer>();
+  let rollingDate: number | undefined;
   let fetched = false,
     cacheUsed = false;
   let origin = "upstream";
@@ -214,6 +252,77 @@ export async function withDistribution(
     fromSources(selector, fn, (name) => {
       if (name !== "upstream") origin = name;
     });
+  async function signedManifest(path: string, local: boolean, moving: boolean) {
+    const tmp = await mkdtemp(join(dir, "metadata-"));
+    const file = join(tmp, "manifest");
+    try {
+      return await signedChannelPair(moving, async (refresh) => {
+        const headers = refresh ? { "cache-control": "no-cache" } : undefined;
+        const [raw, sig] = local
+          ? await Promise.all([readFile(cached), readFile(signature)])
+          : await fetchFrom(async (url) => {
+              const [manifest, signature] = await Promise.allSettled([
+                small(url(path), headers),
+                small(url(path + ".asc"), headers),
+              ]);
+              if (manifest.status === "rejected") throw manifest.reason;
+              if (signature.status === "rejected") {
+                if (
+                  signature.reason instanceof HttpError &&
+                  signature.reason.status === 404
+                )
+                  throw new SignatureError(
+                    "Missing detached signature for " + path,
+                  );
+                throw signature.reason;
+              }
+              return [manifest.value, signature.value];
+            });
+        await Promise.all([
+          writeFile(file, raw),
+          writeFile(file + ".asc", sig),
+        ]);
+        await verify(file + ".asc", file);
+        const document = parse(raw.toString()) as unknown as Manifest;
+        const dated = /^\/dist\/(\d{4}-\d\d-\d\d)\//.exec(path)?.[1];
+        const release = document.pkg.rustc.version.split(" ")[0];
+        checkRelease(
+          dated ? "nightly-" + dated : selector,
+          release,
+          document.date,
+        );
+        if (immutable && !local) {
+          await rename(file, cached);
+          await rename(file + ".asc", signature);
+        }
+        return { raw, document, release };
+      });
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  }
+  function register(path: string, raw: Buffer, document: Manifest) {
+    metadata.set(path, raw);
+    metadata.set(
+      path + ".sha256",
+      Buffer.from(sha(raw) + "  " + basename(path) + "\n"),
+    );
+    for (const pkg of Object.values(document.pkg))
+      for (const target of Object.values(pkg.target))
+        for (const [url, hash] of [
+          [target.xz_url, target.xz_hash],
+          [target.url, target.hash],
+          [target.zst_url, target.zst_hash],
+        ]) {
+          if (
+            url &&
+            hash &&
+            (url.startsWith(upstream + "/dist/") ||
+              url.startsWith(upstream + "/cargo-dist/"))
+          )
+            artifacts.set(new URL(url).pathname, hash);
+        }
+  }
   if (legacy) {
     const p = "/dist/rust-" + selector + "-" + host + ".tar.gz",
       dest = join(dir, basename(p));
@@ -244,32 +353,17 @@ export async function withDistribution(
       ]);
     }
     const cachedPair = immutable && existsSync(cached) && existsSync(signature);
-    const [raw, sig] = cachedPair
-      ? await Promise.all([readFile(cached), readFile(signature)])
-      : await fetchFrom((url) =>
-          Promise.all([small(url(pathname)), small(url(pathname + ".asc"))]),
-        );
-    const tmp = await mkdtemp(join(dir, "metadata-"));
-    try {
-      const manifest = join(tmp, "manifest");
-      await Promise.all([
-        writeFile(manifest, raw),
-        writeFile(manifest + ".asc", sig),
-      ]);
-      await verify(manifest + ".asc", manifest);
-      if (immutable && !cachedPair) {
-        await rename(manifest, cached);
-        await rename(manifest + ".asc", signature);
-      }
-    } finally {
-      await rm(tmp, { recursive: true, force: true });
-    }
-    const document = parse(raw.toString()) as unknown as Manifest;
-    const release = document.pkg.rustc.version.split(" ")[0];
-    checkRelease(selector, release, document.date);
+    const { raw, document, release } = await signedManifest(
+      pathname,
+      cachedPair,
+      !immutable,
+    );
+    if (selector === "nightly")
+      rollingDate = Date.parse(document.date + "T00:00:00Z");
     if (
-      !document.pkg.rustc.target[host]?.available ||
-      !document.pkg.cargo.target[host]?.available
+      selector !== "nightly" &&
+      (!document.pkg.rustc.target[host]?.available ||
+        !document.pkg.cargo.target[host]?.available)
     )
       throw Error(
         "Rust " + selector + " has no native compiler and Cargo for " + host,
@@ -290,27 +384,63 @@ export async function withDistribution(
       if (fetched) saveLater(key.key, dir);
       return cacheUsed && !fetched ? "cache" : origin;
     }
-    metadata.set(pathname, raw);
-    metadata.set(
-      pathname + ".sha256",
-      Buffer.from(sha(raw) + "  " + basename(pathname) + "\n"),
-    );
-    for (const pkg of Object.values(document.pkg))
-      for (const target of Object.values(pkg.target)) {
-        for (const [url, hash] of [
-          [target.xz_url, target.xz_hash],
-          [target.url, target.hash],
-          [target.zst_url, target.zst_hash],
-        ]) {
+    register(pathname, raw, document);
+    if (
+      selector === "stable" &&
+      reuse &&
+      process.env.RUNNER_ENVIRONMENT === "github-hosted"
+    ) {
+      // Rustup rechecks these content-addressed downloads and retains ownership of the upgrade.
+      const configFile = join(
+        rustHome,
+        "toolchains",
+        "stable-" + host,
+        "lib",
+        "rustlib",
+        "multirust-config.toml",
+      );
+      const config = await readFile(configFile, "utf8").catch(() => "");
+      const installed = parse(config).components;
+      if (Array.isArray(installed)) {
+        const files = new Map<string, string>();
+        for (const c of installed) {
           if (
-            url &&
-            hash &&
-            (url.startsWith(upstream + "/dist/") ||
-              url.startsWith(upstream + "/cargo-dist/"))
+            !c ||
+            typeof c !== "object" ||
+            !("pkg" in c) ||
+            typeof c.pkg !== "string"
           )
-            artifacts.set(new URL(url).pathname, hash);
+            continue;
+          const target =
+            document.pkg[c.pkg]?.target[
+              String(("target" in c && c.target) || "*")
+            ];
+          if (!target?.available) continue;
+          const url = target.zst_url || target.xz_url || target.url;
+          const path = url && new URL(url).pathname;
+          const hash = path && artifacts.get(path);
+          if (hash && /^[a-f0-9]{64}$/.test(hash)) files.set(hash, path!);
         }
+        const entries = files.entries();
+        async function prefetch() {
+          for (const [hash, path] of entries) {
+            const dest = join(rustHome, "downloads", hash);
+            if (!existsSync(dest))
+              await fetchFrom((url) => download(url(path), dest, hash));
+          }
+        }
+        const concurrency =
+          Number(process.env.RUSTUP_CONCURRENT_DOWNLOADS) || 4;
+        const workers = await Promise.allSettled(
+          Array.from(
+            { length: Math.min(files.size, Math.max(1, concurrency), 6) },
+            prefetch,
+          ),
+        );
+        for (const worker of workers)
+          if (worker.status === "rejected") throw worker.reason;
       }
+    }
   }
   const pending = new Map<string, Promise<string>>();
   async function archive(p: string, hash: string) {
@@ -325,6 +455,23 @@ export async function withDistribution(
     return dest;
   }
   const token = "/" + randomUUID();
+  const history = new Map<string, Promise<void>>();
+  let historicalError: unknown;
+  async function loadNightly(date: string) {
+    const days = (rollingDate! - Date.parse(date + "T00:00:00Z")) / 86400000;
+    if (!(days >= 1 && days <= 21))
+      throw Error(
+        "No compatible nightly found within 21 days of the current nightly",
+      );
+    const name = "nightly-" + date;
+    const path = manifestPath(name);
+    try {
+      const { raw, document } = await signedManifest(path, false, false);
+      register(path, raw, document);
+    } catch (error) {
+      if (!(error instanceof HttpError && error.status === 404)) throw error;
+    }
+  }
   const server = createServer(async (req, res) => {
     try {
       const path = req.url || "";
@@ -332,8 +479,22 @@ export async function withDistribution(
         res.writeHead(404).end();
         return;
       }
-      const p = path.slice(token.length),
-        data = metadata.get(p);
+      const p = path.slice(token.length);
+      const date =
+        rollingDate &&
+        /^\/dist\/(\d{4}-\d\d-\d\d)\/channel-rust-nightly\.toml(?:\.sha256)?$/.exec(
+          p,
+        )?.[1];
+      if (date) {
+        if (!history.has(date)) history.set(date, loadNightly(date));
+        try {
+          await history.get(date);
+        } catch (error) {
+          historicalError = error;
+          throw error;
+        }
+      }
+      const data = metadata.get(p);
       if (data) {
         res.writeHead(200, { "Content-Length": data.length }).end(data);
         return;
@@ -370,7 +531,11 @@ export async function withDistribution(
     const address = server.address();
     if (!address || typeof address === "string")
       throw Error("Local archive server did not start");
-    await work("http://127.0.0.1:" + address.port + token);
+    try {
+      await work("http://127.0.0.1:" + address.port + token);
+    } finally {
+      if (historicalError) throw historicalError;
+    }
   } finally {
     server.closeAllConnections();
     await new Promise<void>((done) => server.close(() => done()));

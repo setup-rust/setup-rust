@@ -160,8 +160,8 @@ async function main() {
     }
   }
   if (!version || (await missing(c, dir))) {
-    const { bootstrap, withDistribution } = await import("./distribution.ts");
-    const { IntegrityError } = await import("./network.ts");
+    const { bootstrap, withDistribution, IntegrityError } =
+      require("./distribution.cjs") as typeof import("./distribution.ts");
     let rustup = rustupPath();
     if (!isAbsolute(rustup)) {
       try {
@@ -210,6 +210,10 @@ async function main() {
               "install",
               name,
               "--no-self-update",
+              ...(selector === "nightly" &&
+              (c.components.length || c.targets.length)
+                ? ["--allow-downgrade"]
+                : []),
               ...(c.host === nativeHost() ? [] : ["--force-non-host"]),
               ...options,
             ],
