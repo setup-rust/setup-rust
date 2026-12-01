@@ -26,49 +26,46 @@ Set up Rust with the components, compilation targets and Cargo tools you need to
 
 ## :cloud: OS/Platform Support
 
+For Ubuntu Slim or automatic tool installation on a clean self-hosted runner, use `setup-rust/setup-rust@main`.
+
 ### GitHub-Hosted Runners
 
-Use `setup-rust/setup-rust@main` for the expanded runner support below. Each listed label passed with its default Rust toolchain and with Rust 1.85.1.
+Set `runs-on` to the label for your OS and architecture.
 
 | Environment | x64 workflow labels | Arm64 workflow labels |
 | --- | --- | --- |
 | Ubuntu Slim | `ubuntu-slim` | — |
 | Ubuntu 22.04 | `ubuntu-22.04` | `ubuntu-22.04-arm` |
 | Ubuntu 24.04 | `ubuntu-24.04` | `ubuntu-24.04-arm` |
-| Ubuntu 26.04 | `ubuntu-26.04`, `ubuntu-latest` | `ubuntu-26.04-arm` |
+| Ubuntu 26.04 | `ubuntu-26.04` | `ubuntu-26.04-arm` |
 | macOS 15 | `macos-15-intel` | `macos-15` |
-| macOS 26 | `macos-26-intel` | `macos-26`, `macos-latest` |
+| macOS 26 | `macos-26-intel` | `macos-26` |
 | Xcode 27 | — | `xcode-27` |
 | Windows Server 2022 | `windows-2022` | — |
-| Windows Server 2025 | `windows-2025`, `windows-2025-vs2026`, `windows-latest` | — |
+| Windows Server 2025 | `windows-2025`, `windows-2025-vs2026` | — |
 | Windows 11 | — | `windows-11-arm`, `windows-11-vs2026-arm` |
 
-On December 1, 2026, the Intel macOS images supplied Rust 1.98.0. Ubuntu Slim had no pre-installed stable compiler, so setup-rust installed 1.100.1. All other labels supplied 1.100.0. GitHub updates these images regularly. [Runner inventories and test results](https://github.com/setup-rust/test-setup-rust/blob/main/results/2026-12-01/runner-compatibility.md)
+Use `ubuntu-latest`, `macos-latest` or `windows-latest` to follow GitHub’s default image for that OS.
 
 ### Self-Hosted Runners
 
-Use `setup-rust/setup-rust@main` on x64 or Arm64 runners that can run Node 24 actions. Start with a clean runner or keep an existing Rust installation. The action supplies rustup, the requested compiler and a native linker when needed. The first install needs network access and a writable home directory. To reuse downloads and toolchains between jobs, preserve `CARGO_HOME` and `RUSTUP_HOME`.
+Use an x64 or Arm64 runner that supports Node 24 actions. The action reuses installed tools and sets up rustup, the requested compiler and a native linker as needed. A fresh install requires network access and a writable home directory. To reuse toolchains between jobs, preserve `CARGO_HOME` and `RUSTUP_HOME`.
 
-Native compilation passed on Ubuntu 22.04, Debian 11 and 12 slim, Rocky Linux 9 and Alpine 3.24 containers on both architectures. Separate jobs ran on registered, unprivileged Ubuntu self-hosted runners on x64 and Arm64. The macOS and Windows linker checks ran on GitHub-hosted machines with the fallback linker selected. [Container and linker results](https://github.com/setup-rust/test-setup-rust/blob/main/results/2026-12-01/runner-compatibility.md#containers-and-native-linkers)
+Supported Linux container images include Ubuntu 22.04, Debian 11 and 12 slim, Rocky Linux 9 and Alpine 3.24.
 
 ## :tada: Rust Support
 
-Specify the Rust version using the `rust-version` input. The oldest releases tested on Ubuntu 24.04 are 1.0.0 on x64 and 1.9.0 on Arm64. On macOS 15 they are 1.0.0 on Intel and 1.49.0 on Arm64. Windows Server 2025 x64 was tested with 1.2.0 and Windows 11 Arm64 with 1.49.0.
+By default, the action reads `rust-toolchain.toml` or `rust-toolchain` from your project and uses `stable` if neither file exists. Set `rust-version` to override that choice.
 
 | `rust-version` | Rust version to set up |
 | --- | --- |
-| `stable` | The runner’s pre-installed stable version. If stable is missing, install it. |
-| `latest` | The latest stable release, including a new release that is not yet on the runner. |
+| `stable` | Reuse the runner’s stable compiler, or install stable on a clean runner. |
+| `latest` | Use the latest stable release from the Rust project, even when the runner has an older version. |
 | `1.85` | The latest patch release in the 1.85 series. |
 | `1.85.1` | Rust 1.85.1. You can use both `cargo test` and `cargo +1.85.1 test` in later steps. |
 | `msrv` | The minimum supported Rust version declared in `Cargo.toml`, including an inherited workspace value. A declaration of `1.85` selects `1.85.0`. |
 | `beta`, `nightly` | The current beta or nightly release. |
 | `nightly-2025-03-15` | The nightly build published on that date. |
-
-If you omit `rust-version`, the action reads `rust-toolchain.toml` or `rust-toolchain` from your project. If neither file exists, it uses `stable`.
-
-> [!NOTE]
-> To test a new Rust release as soon as it is published, specify `latest` or its exact version. To use the runner’s stable compiler without a network request, specify `stable`.
 
 ## :heavy_plus_sign: Component and Target Support
 
