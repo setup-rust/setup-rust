@@ -1,8 +1,6 @@
-import { createWriteStream, existsSync } from "node:fs";
-import { chmod, mkdtemp, rename, rm } from "node:fs/promises";
-import { join, basename } from "node:path";
-import { spawn } from "node:child_process";
-import { pipeline } from "node:stream/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, rename, rm } from "node:fs/promises";
+import { join } from "node:path";
 import catalog from "./catalog.json" with { type: "json" };
 import { digest, download, HttpError, small } from "./network.ts";
 import {
@@ -15,7 +13,6 @@ import {
   run,
   rustHome,
   storeRoot,
-  windows,
 } from "./runtime.ts";
 
 type Asset = { name: string; sha256: string };
@@ -32,32 +29,6 @@ const names: Record<string, string[]> = {
     "wasm2es6js",
   ],
 };
-async function extract(
-  archive: string,
-  member: string,
-  target: string,
-  zip: boolean,
-) {
-  const cmd = zip ? "unzip" : "tar";
-  const args = zip ? ["-p", archive, member] : ["-xOf", archive, "--", member];
-  const p = spawn(cmd, args, {
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  let error = "";
-  p.stderr.on("data", (x) => (error = (error + x).slice(-4000)));
-  const result = new Promise<void>((yes, no) => {
-    p.on("error", no);
-    p.on("close", (c) =>
-      c === 0 ? yes() : no(Error("Extraction failed " + error)),
-    );
-  });
-  await Promise.all([
-    pipeline(p.stdout, createWriteStream(target, { flags: "wx", mode: 0o755 })),
-    result,
-  ]);
-  await chmod(target, 0o755);
-}
 async function assetFor(
   tool: Tool,
   version: string,
@@ -176,30 +147,16 @@ export async function installTools(specs: string[]) {
         archive,
         asset.sha256,
       );
-    const zip = !windows && asset.name.endsWith(".zip");
-    const entries = (
-      await run(
-        zip ? "unzip" : "tar",
-        zip ? ["-Z", "-1", archive] : ["-tf", archive],
-      )
-    ).split(/\r?\n/);
     const parent = ensureDir(join(base, asset.sha256)),
       stage = await mkdtemp(join(parent, "bin-"));
     try {
-      for (const binary of executables) {
-        const member = entries.find(
-          (x) =>
-            basename(x) === binary + exe &&
-            !x.startsWith("-") &&
-            !/[\r\n\0]/.test(x),
-        );
-        if (!member) {
-          if (binary === executables[0])
-            throw Error("Missing " + binary + " in " + asset.name);
-          continue;
-        }
-        await extract(archive, member, join(stage, binary + exe), zip);
-      }
+      const { unpackTools } =
+        require("./archive.cjs") as typeof import("./archive.ts");
+      await unpackTools(
+        archive,
+        stage,
+        executables.map((name) => name + exe),
+      );
       try {
         await rename(stage, binDir);
       } catch (e) {

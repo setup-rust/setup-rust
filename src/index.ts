@@ -266,6 +266,14 @@ async function main() {
     source,
   }))
     fileCommand(key, value, "GITHUB_OUTPUT");
+  if (
+    process.env.RUNNER_ENVIRONMENT === "self-hosted" ||
+    (process.platform === "linux" && existsSync("/.dockerenv"))
+  ) {
+    const portable =
+      require("./portable.cjs") as typeof import("./portable.ts");
+    await portable.ensureLinker(binary, c.host);
+  }
   for (const v of c.components) ok("Component", v);
   for (const v of c.targets) ok("Target", v);
   if (c.tools.length) {

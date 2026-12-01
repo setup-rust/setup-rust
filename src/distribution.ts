@@ -112,6 +112,22 @@ async function verify(signature: string, file: string) {
       gpgPath(file),
     ]);
   } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      const { verifyRelease } =
+        require("./verify.cjs") as typeof import("./verify.ts");
+      try {
+        await verifyRelease(
+          join(actionRoot, "keys", "rust-release.gpg"),
+          signature,
+          file,
+        );
+        return;
+      } catch (error) {
+        throw new IntegrityError(
+          "Rust release signature verification failed: " + String(error),
+        );
+      }
+    }
     throw new IntegrityError(
       "Rust release signature verification failed: " + String(e),
     );
