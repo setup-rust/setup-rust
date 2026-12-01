@@ -1,0 +1,26 @@
+name: Build mdBook
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Rust
+        uses: setup-rust/setup-rust@v1
+        with:
+          tools: mdbook
+
+      - name: Build the book
+        run: mdbook build --dest-dir book
+
+      - name: Upload book
+        uses: actions/upload-artifact@v7
+        with:
+          name: book
+          path: book/
+          if-no-files-found: error

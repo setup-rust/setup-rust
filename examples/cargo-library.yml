@@ -1,0 +1,27 @@
+name: Library compatibility
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: [msrv, stable]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Rust
+        uses: setup-rust/setup-rust@v1
+        with:
+          rust-version: ${{ matrix.rust }}
+          tools: cargo-hack
+
+      - name: Check each feature
+        run: cargo hack check --workspace --each-feature
+
+      - name: Run library tests and doctests
+        run: cargo test --workspace
