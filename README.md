@@ -28,24 +28,32 @@ Set up Rust with the components, compilation targets and Cargo tools you need to
 
 ### GitHub-Hosted Runners
 
-| Virtual environment | Architecture | Workflow label | Pre-installed Rust¹ | Oldest Rust tested |
-| --- | --- | --- | --- | --- |
-| Ubuntu 24.04 | x86_64 | `ubuntu-24.04` | 1.100.0 | 1.0.0 |
-| Ubuntu 24.04 | Arm64 | `ubuntu-24.04-arm` | 1.100.0 | 1.9.0 |
-| macOS Sequoia 15 | x86_64 | `macos-15-intel` | 1.98.0 | 1.0.0 |
-| macOS Sequoia 15 | Arm64 | `macos-15` | 1.100.0 | 1.49.0 |
-| Windows Server 2025 | x64 | `windows-2025` | 1.100.0 | 1.2.0 |
-| Windows 11 | Arm64 | `windows-11-arm` | 1.100.0 | 1.49.0 |
+Use `setup-rust/setup-rust@main` for the expanded runner support below. Each listed label passed with its default Rust toolchain and with Rust 1.85.1.
 
-¹ Pre-installed versions were checked on November 30, 2026. GitHub updates its runner images regularly. See the [runner inventories and setup times](https://github.com/setup-rust/test-setup-rust).
+| Environment | x64 workflow labels | Arm64 workflow labels |
+| --- | --- | --- |
+| Ubuntu Slim | `ubuntu-slim` | — |
+| Ubuntu 22.04 | `ubuntu-22.04` | `ubuntu-22.04-arm` |
+| Ubuntu 24.04 | `ubuntu-24.04` | `ubuntu-24.04-arm` |
+| Ubuntu 26.04 | `ubuntu-26.04`, `ubuntu-latest` | `ubuntu-26.04-arm` |
+| macOS 15 | `macos-15-intel` | `macos-15` |
+| macOS 26 | `macos-26-intel` | `macos-26`, `macos-latest` |
+| Xcode 27 | — | `xcode-27` |
+| Windows Server 2022 | `windows-2022` | — |
+| Windows Server 2025 | `windows-2025`, `windows-2025-vs2026`, `windows-latest` | — |
+| Windows 11 | — | `windows-11-arm`, `windows-11-vs2026-arm` |
+
+On December 1, 2026, the Intel macOS images supplied Rust 1.98.0. Ubuntu Slim had no pre-installed stable compiler, so setup-rust installed 1.100.1. All other labels supplied 1.100.0. GitHub updates these images regularly. [Runner inventories and test results](https://github.com/setup-rust/test-setup-rust/blob/main/results/2026-12-01/runner-compatibility.md)
 
 ### Self-Hosted Runners
 
-Use an x64 or Arm64 runner that supports Node 24 actions. Install a system linker for your target and `gpgv` to verify Rust downloads. On Windows, Git for Windows includes `gpgv`. The action sets up rustup if it is missing.
+Use `setup-rust/setup-rust@main` on x64 or Arm64 runners that can run Node 24 actions. Start with a clean runner or keep an existing Rust installation. The action supplies rustup, the requested compiler and a native linker when needed. The first install needs network access and a writable home directory. To reuse downloads and toolchains between jobs, preserve `CARGO_HOME` and `RUSTUP_HOME`.
+
+Native compilation passed on Ubuntu 22.04, Debian 11 and 12 slim, Rocky Linux 9 and Alpine 3.24 containers on both architectures. Separate jobs ran on registered, unprivileged Ubuntu self-hosted runners on x64 and Arm64. The macOS and Windows linker checks ran on GitHub-hosted machines with the fallback linker selected. [Container and linker results](https://github.com/setup-rust/test-setup-rust/blob/main/results/2026-12-01/runner-compatibility.md#containers-and-native-linkers)
 
 ## :tada: Rust Support
 
-Specify the Rust version using the `rust-version` input.
+Specify the Rust version using the `rust-version` input. The oldest releases tested on Ubuntu 24.04 are 1.0.0 on x64 and 1.9.0 on Arm64. On macOS 15 they are 1.0.0 on Intel and 1.49.0 on Arm64. Windows Server 2025 x64 was tested with 1.2.0 and Windows 11 Arm64 with 1.49.0.
 
 | `rust-version` | Rust version to set up |
 | --- | --- |
@@ -221,7 +229,9 @@ jobs:
   run: cargo build --target i686-pc-windows-msvc
 ```
 
-For GNU on an x64 Windows runner with MinGW installed, specify `host: x86_64-pc-windows-gnu`. You can also specify the host in a pin, such as `rust-version: '1.85.1-x86_64-pc-windows-gnu'`.
+On a self-hosted Windows runner, the `main` version can install the MSVC runtime and Windows SDK libraries for native Rust builds. The automatic download accepts Microsoft’s license terms. [Microsoft license directory](https://visualstudio.microsoft.com/license-terms/)
+
+For GNU on an x64 Windows runner, specify `host: x86_64-pc-windows-gnu`. You can also specify the host in a pin, such as `rust-version: '1.85.1-x86_64-pc-windows-gnu'`.
 
 ### Cache and Mirror Setup
 
