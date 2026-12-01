@@ -65,6 +65,14 @@ export function fileCommand(
   if (file) appendFileSync(file, key + "=" + value + "\n");
   if (destination === "GITHUB_ENV") process.env[key] = value;
 }
+export function setOutputs(values: Record<string, string>) {
+  const lines = Object.entries(values).map(([key, value]) => {
+    if (/[\r\n]/.test(value)) throw Error("Unexpected newline in " + key);
+    return key + "=" + value + "\n";
+  });
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
+}
 export const linuxContainer =
   process.platform === "linux" && existsSync("/.dockerenv");
 let wroteContainerPath = false;

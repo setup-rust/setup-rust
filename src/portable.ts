@@ -28,8 +28,11 @@ const root = join(cargoHome, "setup-rust", "linkers");
 function onPath(name: string) {
   return (process.env.PATH || "").split(delimiter).some((dir) => {
     if (!dir) return false;
+    const path = join(dir, name);
+    if (!existsSync(path)) return false;
+    if (windows) return true;
     try {
-      accessSync(join(dir, name), constants.X_OK);
+      accessSync(path, constants.X_OK);
       return true;
     } catch {
       return false;
@@ -409,10 +412,10 @@ function hasMsvc(host: string) {
   ];
   const libs = (process.env.LIB || "").split(";").filter(Boolean);
   if (
-    onPath("link.exe") &&
     ["libcmt.lib", "kernel32.lib", "ucrt.lib"].every((name) =>
       libs.some((p) => existsSync(join(p, name))),
-    )
+    ) &&
+    onPath("link.exe")
   )
     return true;
   if (

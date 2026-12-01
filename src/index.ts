@@ -3,13 +3,13 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { snapshot } from "./snapshot.ts";
-import { IntegrityError } from "./network.ts";
 import { config, type Config } from "./config.ts";
 import {
   addPath,
   cargoHome,
   exe,
   fileCommand,
+  setOutputs,
   nativeHost,
   linuxContainer,
   standardLinuxLinker,
@@ -20,8 +20,6 @@ import {
   step,
   warn,
 } from "./runtime.ts";
-import { bootstrap, withDistribution } from "./distribution.ts";
-import { installTools } from "./tools.ts";
 type Version = { release: string; host: string; commit: string };
 async function versionOf(path: string): Promise<Version> {
   const lib = join(dirname(dirname(path)), "lib");
@@ -161,8 +159,10 @@ async function main() {
       }
     }
   }
-  let rustup = rustupPath();
   if (!version || (await missing(c, dir))) {
+    const { bootstrap, withDistribution } = await import("./distribution.ts");
+    const { IntegrityError } = await import("./network.ts");
+    let rustup = rustupPath();
     if (!isAbsolute(rustup)) {
       try {
         await run(rustup, ["--version"]);
@@ -260,14 +260,13 @@ async function main() {
   if (existsSync(join(shims, "cargo" + exe))) addPath(shims);
   fileCommand("RUSTUP_TOOLCHAIN", active);
   ok("Rust", version.release + " · " + version.host + " · " + source);
-  for (const [key, value] of Object.entries({
+  setOutputs({
     "rust-version": version.release,
     host: version.host,
     commit: version.commit,
     toolchain: active,
     source,
-  }))
-    fileCommand(key, value, "GITHUB_OUTPUT");
+  });
   if (
     (process.env.RUNNER_ENVIRONMENT === "self-hosted" || linuxContainer) &&
     !standardLinuxLinker(c.host)
@@ -280,6 +279,7 @@ async function main() {
   for (const v of c.targets) ok("Target", v);
   if (c.tools.length) {
     step("Setup tools");
+    const { installTools } = await import("./tools.ts");
     await installTools(c.tools);
   }
 }
