@@ -18,6 +18,25 @@ export async function unpack(path: string, directory: string, strip = 0) {
     );
     if (!payload) throw Error("Missing sysroot payload in " + basename(path));
     const stream = Readable.from([payload]).pipe(createZstdDecompress());
+    if (basename(path).startsWith("libgcc-devel_")) {
+      await x({
+        input: stream,
+        cwd: directory,
+        strict: true,
+        filter(name, entry) {
+          if (
+            entry.type !== "File" ||
+            !/^lib\/gcc\/aarch64-conda-linux-gnu\/[\d.]+\/(crt(?:begin|end)[ST]?\.o|libgcc(?:_eh)?\.a)$/.test(
+              name,
+            )
+          )
+            return false;
+          entry.path = "bin/" + basename(name);
+          return true;
+        },
+      });
+      return;
+    }
     if (basename(path).startsWith("libgcc-")) {
       await x({
         input: stream,
@@ -133,4 +152,22 @@ export async function unpackTools(
   }
   if (!selected.has(binaries[0]))
     throw Error("Missing " + binaries[0] + " in " + basename(path));
+}
+
+export async function unpackZip(path: string, directory: string) {
+  const files = unzipSync(await readFile(path));
+  for (const [name, bytes] of Object.entries(files)) {
+    if (name.endsWith("/")) continue;
+    const parts = name.split("/").slice(1);
+    if (
+      !parts.length ||
+      parts.some(
+        (part) => !part || part === "." || part === ".." || /[:\\]/.test(part),
+      )
+    )
+      throw Error("Invalid ZIP path " + name);
+    const dest = join(directory, ...parts);
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, bytes, { flag: "wx" });
+  }
 }

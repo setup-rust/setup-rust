@@ -1,5 +1,6 @@
 import { constants, existsSync, accessSync } from "node:fs";
 import {
+  readFile,
   copyFile,
   mkdir,
   mkdtemp,
@@ -54,9 +55,24 @@ async function install(
 }
 async function unpack(url: string, sha: string, stage: string, strip = 0) {
   const file = join(stage, basename(url));
-  await download(url, file, sha);
+  await download(url, file, sha, 600000);
   const archive = require("./archive.cjs") as typeof import("./archive.ts");
-  await archive.unpack(file, stage, strip);
+  if (windows && file.endsWith(".zip")) {
+    const tar = join(
+      process.env.SystemRoot || "C:\\Windows",
+      "System32",
+      "tar.exe",
+    );
+    if (existsSync(tar))
+      await run(
+        tar,
+        ["-xf", file, "-C", stage, "--strip-components=1"],
+        process.env,
+        false,
+        180000,
+      );
+    else await archive.unpackZip(file, stage);
+  } else await archive.unpack(file, stage, strip);
   await rm(file);
 }
 async function linkProgram(compiler: string, required = false) {
@@ -73,40 +89,57 @@ async function linkProgram(compiler: string, required = false) {
     await rm(dir, { recursive: true, force: true });
   }
 }
-async function armGnuLinker() {
-  const dir = join(root, "arm-gnu-14.3.rel1");
+async function alpineLinker(host: string) {
+  const version = (await readFile("/etc/alpine-release", "utf8")).trim();
+  if (!/^\d+\.\d+(?:\.\d+)?$/.test(version))
+    throw Error("Invalid Alpine release");
+  const dir = join(root, "alpine-" + version + "-" + host.split("-")[0]);
   await install(dir, async (stage) => {
-    await unpack(assets.armGnu.url, assets.armGnu.sha256, stage, 1);
-    for (const asset of assets.armSysroot)
-      await unpack(asset.url, asset.sha256, stage);
-    const bin = join(stage, "bin");
-    for (const [name, command] of Object.entries({
-      cc: "gcc",
-      gcc: "gcc",
-      "c++": "g++",
-      "g++": "g++",
-      ar: "ar",
-      ranlib: "ranlib",
-      ld: "ld",
-    })) {
-      const executable = "aarch64-none-linux-gnu-" + command;
-      if (command === "gcc" || command === "g++") {
-        await writeFile(
-          join(bin, name),
-          '#!/bin/sh\nexec "${0%/*}/' +
-            executable +
-            '" --sysroot="${0%/*}/../aarch64-conda-linux-gnu/sysroot" -L"${0%/*}" "$@"\n',
-          { mode: 0o755 },
-        );
-      } else await symlink(executable, join(bin, name));
+    const apk = "/sbin/apk";
+    const modern = (await run(apk, ["--version"])).includes("apk-tools 3.");
+    await run(
+      apk,
+      [
+        ...(modern ? ["--usermode"] : []),
+        "--root",
+        stage,
+        "--initdb",
+        "--keys-dir",
+        "/etc/apk/keys",
+        "--repositories-file",
+        "/etc/apk/repositories",
+        "--no-cache",
+        "--no-scripts",
+        "add",
+        "gcc",
+        "g++",
+        "musl-dev",
+        "binutils",
+      ],
+      process.env,
+      true,
+    );
+    const bin = join(stage, "wrappers");
+    await mkdir(bin);
+    for (const name of ["cc", "gcc", "c++", "g++", "ar", "ranlib", "ld"]) {
+      const driver = ["cc", "gcc", "c++", "g++"].includes(name);
+      const flags = driver ? ' --sysroot="$root" -B"$root/usr/bin/"' : "";
+      await writeFile(
+        join(bin, name),
+        '#!/bin/sh\nroot="${0%/*}/.."\nexport LD_LIBRARY_PATH="$root/usr/lib:$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nexec "$root/usr/bin/' +
+          name +
+          '"' +
+          flags +
+          ' "$@"\n',
+        { mode: 0o755 },
+      );
     }
   });
-  addPath(join(dir, "bin"));
-  ok("Linker", "Arm GNU Toolchain 14.3 · aarch64-unknown-linux-gnu");
+  addPath(join(dir, "wrappers"));
+  ok("Linker", "Alpine GCC · " + host);
 }
 
 async function unixLinker(host: string) {
-  if (host === "aarch64-unknown-linux-gnu") return armGnuLinker();
   const arch = host.split("-")[0];
   const linux = process.platform === "linux";
   const key = arch + (linux ? "-linux" : "-macos");
@@ -114,15 +147,44 @@ async function unixLinker(host: string) {
     key
   ];
   if (!asset) throw Error("No portable linker for " + host);
-  const dir = join(root, "zig-0.15.2-" + key);
+  const dir = join(root, "zig-0.15.2-" + host);
   const bin = join(dir, "bin");
   await install(dir, async (stage) => {
     await unpack(asset.url, asset.sha256, stage, 1);
     const tools = join(stage, "bin");
     await mkdir(tools);
-    const target = arch + (linux ? "-linux-gnu.2.17" : "-macos");
+    const target =
+      arch +
+      (linux
+        ? host.endsWith("-musl")
+          ? "-linux-musl"
+          : "-linux-gnu.2.17"
+        : "-macos");
     // The Rust GNU targets link against the system unwind runtime.
-    if (linux) {
+    const armGnu = host === "aarch64-unknown-linux-gnu";
+    if (armGnu) {
+      // Use the Clang driver and LLD so rustc's Cortex-A53 linker options reach LLD.
+      await Promise.all(
+        assets.armSysroot.map(async (asset) => {
+          await download(
+            asset.url,
+            join(stage, basename(asset.url)),
+            asset.sha256,
+          );
+        }),
+      );
+      const archive = require("./archive.cjs") as typeof import("./archive.ts");
+      for (const asset of assets.armSysroot) {
+        const file = join(stage, basename(asset.url));
+        await archive.unpack(file, stage);
+        await rm(file);
+      }
+      await writeFile(
+        join(tools, "ld.lld"),
+        '#!/bin/sh\nexec "${0%/*}/../zig" ld.lld "$@"\n',
+        { mode: 0o755 },
+      );
+    } else if (linux) {
       const multiarch = arch + "-linux-gnu";
       const locations = [
         "/lib/" + multiarch,
@@ -149,6 +211,14 @@ async function unixLinker(host: string) {
         cmd === "ar" || cmd === "ranlib"
           ? ""
           : " -target " + target + ' -L"${0%/*}"';
+      if (armGnu && cmd === "cc") {
+        await writeFile(
+          join(tools, name),
+          '#!/bin/sh\nexec "${0%/*}/../zig" clang --target=aarch64-unknown-linux-gnu --sysroot="${0%/*}/../aarch64-conda-linux-gnu/sysroot" --ld-path="${0%/*}/ld.lld" -resource-dir "${0%/*}/../lib" -B"${0%/*}" -L"${0%/*}" "$@"\n',
+          { mode: 0o755 },
+        );
+        continue;
+      }
       await writeFile(
         join(tools, name),
         '#!/bin/sh\nexec "${0%/*}/../zig" ' + cmd + flags + ' "$@"\n',
@@ -223,10 +293,25 @@ async function msvcLinker(compiler: string, host: string) {
 }
 export async function installPortableLinker(compiler: string, host: string) {
   if (windows) {
+    if (host === "x86_64-pc-windows-gnu") {
+      const dir = join(root, "llvm-mingw-20261117-x64");
+      await install(dir, (stage) =>
+        unpack(assets.mingw.url, assets.mingw.sha256, stage, 1),
+      );
+      addPath(join(dir, "bin"));
+      ok("Linker", "LLVM-MinGW · " + host);
+      return;
+    }
     if (!host.endsWith("-msvc"))
       throw Error("No portable Windows linker for " + host);
     await msvcLinker(compiler, host);
-  } else await unixLinker(host);
+  } else if (
+    host.endsWith("-linux-musl") &&
+    existsSync("/sbin/apk") &&
+    existsSync("/etc/alpine-release")
+  )
+    await alpineLinker(host);
+  else await unixLinker(host);
 }
 
 export async function ensureLinker(compiler: string, host: string) {

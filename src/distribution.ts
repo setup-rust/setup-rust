@@ -33,7 +33,6 @@ import {
   nativeHost,
   run,
   scratch,
-  storeRoot,
   windows,
 } from "./runtime.ts";
 import boots from "./bootstrap.json" with { type: "json" };

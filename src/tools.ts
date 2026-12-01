@@ -89,7 +89,7 @@ export async function installTools(specs: string[]) {
       );
     const version = requested || tool.version;
     const { tag, asset } = await assetFor(tool, version, host);
-    const base = ensureDir(join(storeRoot, "tools", host, name, version));
+    const base = ensureDir(join(storeRoot(), "tools", host, name, version));
     if (!asset) {
       if (input("tool-source") !== "allow")
         throw Error(

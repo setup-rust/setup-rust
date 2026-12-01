@@ -5,7 +5,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 stage=$(mktemp -d "$root/src/.catalog.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 origin=https://static.rust-lang.org
-hosts=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc aarch64-pc-windows-msvc)
+hosts=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc aarch64-pc-windows-msvc)
 
 fetch() {
   curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 "$1"

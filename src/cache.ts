@@ -10,7 +10,7 @@ export function cacheInfo(id: string) {
   const suffix = createHash("sha256").update(id).digest("hex");
   return {
     key: "setup-rust-v2-" + suffix,
-    path: join(storeRoot, "dist", suffix),
+    path: join(storeRoot(), "dist", suffix),
   };
 }
 function enabled() {

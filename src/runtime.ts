@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import {
+  accessSync,
+  appendFileSync,
+  constants,
+  existsSync,
+  mkdirSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve, delimiter } from "node:path";
 
@@ -10,10 +16,32 @@ export const rustHome = process.env.RUSTUP_HOME || join(homedir(), ".rustup");
 export const scratch = process.env.RUNNER_TEMP || tmpdir();
 export const actionRoot =
   typeof __dirname === "string" ? resolve(__dirname, "..") : process.cwd();
-export const storeRoot = join(
-  process.env.RUNNER_TOOL_CACHE || scratch,
-  "setup-rust-v1",
-);
+let writableStore: string | undefined;
+export function storeRoot(): string {
+  if (writableStore) return writableStore;
+  for (const base of [
+    process.env.RUNNER_TOOL_CACHE,
+    join(cargoHome, "setup-rust"),
+    scratch,
+  ]) {
+    if (!base) continue;
+    const dir = join(base, "setup-rust-v1");
+    try {
+      mkdirSync(dir, { recursive: true });
+      accessSync(dir, constants.W_OK);
+      writableStore = dir;
+      return dir;
+    } catch (error) {
+      if (
+        !["EROFS", "EACCES", "EPERM", "ENOTDIR"].includes(
+          (error as NodeJS.ErrnoException).code || "",
+        )
+      )
+        throw error;
+    }
+  }
+  throw Error("Could not create a writable Rust download cache");
+}
 export const input = (name: string) =>
   (process.env["INPUT_" + name.toUpperCase()] || "").trim();
 export function step(name: string) {
@@ -63,12 +91,14 @@ export function run(
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
   live = false,
+  timeout = 0,
 ): Promise<string> {
   return new Promise((res, rej) => {
     const p = spawn(program, args, {
       env,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
+      timeout,
     });
     let stdout = "",
       stderr = "";
@@ -102,6 +132,17 @@ export function nativeHost(): string {
   }[process.platform as "win32" | "darwin" | "linux"];
   if (!arch || !suffix)
     throw Error("Unsupported runner " + process.platform + "/" + process.arch);
+  if (
+    process.platform === "linux" &&
+    existsSync("/lib/ld-musl-" + arch + ".so.1") &&
+    (existsSync("/etc/alpine-release") ||
+      !existsSync(
+        arch === "aarch64"
+          ? "/lib/ld-linux-aarch64.so.1"
+          : "/lib64/ld-linux-x86-64.so.2",
+      ))
+  )
+    return arch + "-unknown-linux-musl";
   return arch + "-" + suffix;
 }
 export function rustupPath() {

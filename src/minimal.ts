@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import { release as osRelease } from "node:os";
 import {
   mkdir,
   mkdtemp,
@@ -81,6 +82,8 @@ export async function installMinimal(
   archive: (path: string, hash: string) => Promise<string>,
   verifyCompiler: (binary: string) => Promise<void>,
 ) {
+  // Older Windows builds ship a tar.exe that can hang while extracting XZ archives.
+  if (windows && Number(osRelease().split(".")[2]) < 26100) return false;
   const destination = join(rustHome, "toolchains", release + "-" + host);
   if (existsSync(destination)) return false;
   const packages = minimalArchives(manifest, host);
@@ -109,7 +112,13 @@ export async function installMinimal(
         const file = await archive(path, hash);
         const directory = join(stage, pkg);
         await mkdir(directory);
-        await run(tar, ["-xf", file, "-C", directory]);
+        await run(
+          tar,
+          ["-xf", file, "-C", directory],
+          process.env,
+          false,
+          90000,
+        );
         const installer = join(directory, root);
         const [format, components] = await Promise.all(
           ["rust-installer-version", "components"].map((name) =>

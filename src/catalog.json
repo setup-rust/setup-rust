@@ -20,6 +20,10 @@
       "x86_64-unknown-linux-gnu": {
         "name": "cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz",
         "sha256": "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "cargo-audit-x86_64-unknown-linux-musl-v0.23.0.tgz",
+        "sha256": "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811"
       }
     },
     "repo": "rustsec/rustsec",
@@ -40,6 +44,10 @@
         "name": "cargo-binstall-aarch64-unknown-linux-gnu.tgz",
         "sha256": "3ddd9a4358e57f29c87ff212f42d045c5b26aa3a36b446ec413490e89e4693ae"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "cargo-binstall-aarch64-unknown-linux-musl.tgz",
+        "sha256": "0c68315ba8b896fdcade22d1b570466a5c0f042bf16f7ca7f45a1cec6b47157f"
+      },
       "x86_64-apple-darwin": {
         "name": "cargo-binstall-x86_64-apple-darwin.zip",
         "sha256": "8d48cf01932b414ca827e00c37b0aabcd583e3bed2d8aa0d0e860003dade4ea6"
@@ -51,6 +59,10 @@
       "x86_64-unknown-linux-gnu": {
         "name": "cargo-binstall-x86_64-unknown-linux-gnu.tgz",
         "sha256": "fdda1db5b611ff427c5ce072334ed07f6c804a6cef6eeb0e674c2bd97c69b18a"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "cargo-binstall-x86_64-unknown-linux-musl.tgz",
+        "sha256": "c8e8f2b51819b8b58603d38419898a610b9e571182a3344afe5e728004c62609"
       }
     },
     "repo": "cargo-bins/cargo-binstall",
@@ -67,11 +79,19 @@
         "name": "cargo-deny-0.22.2-aarch64-unknown-linux-musl.tar.gz",
         "sha256": "e35a08517fd126a360361b316af76fbbbb55e608ce765010a9b5a537851b80fd"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "cargo-deny-0.22.2-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "e35a08517fd126a360361b316af76fbbbb55e608ce765010a9b5a537851b80fd"
+      },
       "x86_64-pc-windows-msvc": {
         "name": "cargo-deny-0.22.2-x86_64-pc-windows-msvc.tar.gz",
         "sha256": "da696b3647f5a661d599807cadb13ed120e56fb421ee3ef113082c274194572c"
       },
       "x86_64-unknown-linux-gnu": {
+        "name": "cargo-deny-0.22.2-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf"
+      },
+      "x86_64-unknown-linux-musl": {
         "name": "cargo-deny-0.22.2-x86_64-unknown-linux-musl.tar.gz",
         "sha256": "9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf"
       }
@@ -94,6 +114,10 @@
         "name": "cargo-hack-aarch64-unknown-linux-gnu.tar.gz",
         "sha256": "6194a409da4a47bc7a7407583b6cbeba8ee98c1fbfb81d57f1e337124aa111ba"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "cargo-hack-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "2d6f3b8f73c53214195255a89a3dfd91520ad35254c7621fd5e9254e5751625d"
+      },
       "x86_64-apple-darwin": {
         "name": "cargo-hack-x86_64-apple-darwin.tar.gz",
         "sha256": "d59a46947429dfa58e1c2f9b644e878580f85c3001b0f26854eeaa9da5b00fc4"
@@ -105,6 +129,10 @@
       "x86_64-unknown-linux-gnu": {
         "name": "cargo-hack-x86_64-unknown-linux-gnu.tar.gz",
         "sha256": "ff1b9441986e494d32ce46a7c5a25af1cda3a18da2cde306b2f96dd0e7055b28"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "cargo-hack-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "82875b396319288894d4c213389a107039756e37f0f7eb299ed15f5d4ad269cf"
       }
     },
     "repo": "taiki-e/cargo-hack",
@@ -125,6 +153,10 @@
         "name": "cargo-llvm-cov-aarch64-unknown-linux-gnu.tar.gz",
         "sha256": "150331cd34177e52ec9aed2e32dfe624714030752b5436595281af15c778e38e"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "cargo-llvm-cov-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "dab1bfd1f25f7fcd3d6fc6abf9d71b40217a7a103e1da88c1a23111960aa4a40"
+      },
       "x86_64-apple-darwin": {
         "name": "cargo-llvm-cov-x86_64-apple-darwin.tar.gz",
         "sha256": "07dbf196c2ad47ca6b30af993c19a6f487989c4986dc963d347d256bf814acd5"
@@ -136,6 +168,10 @@
       "x86_64-unknown-linux-gnu": {
         "name": "cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz",
         "sha256": "1e0ed5c64f11e9217f7b9d7c776b3125eab26f27d49313919c909881a2fc7cff"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "8d863ab2df1fb53d4f41052b3fa4627ac003d00c46a6388ce037d17472c504ef"
       }
     },
     "repo": "taiki-e/cargo-llvm-cov",
@@ -156,6 +192,10 @@
         "name": "cargo-nextest-0.9.152-aarch64-unknown-linux-gnu.tar.gz",
         "sha256": "ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "cargo-nextest-0.9.152-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "f168dbfe9c9c3a4b247cf10d9c260f3dac90a1373f5c4b1bfd3b0b8ac8d77095"
+      },
       "x86_64-apple-darwin": {
         "name": "cargo-nextest-0.9.152-universal-apple-darwin.tar.gz",
         "sha256": "2fadf57df4243e691f088ee3bff4f4ab9af16da0c95a1db84b5cb1685e098a76"
@@ -167,6 +207,10 @@
       "x86_64-unknown-linux-gnu": {
         "name": "cargo-nextest-0.9.152-x86_64-unknown-linux-gnu.tar.gz",
         "sha256": "d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "cargo-nextest-0.9.152-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "521c5f790ed07ee69d0a88403d9d86a8c8ab27977f12fc73f22aa4e7e14a0f71"
       }
     },
     "repo": "nextest-rs/nextest",
@@ -183,6 +227,10 @@
         "name": "cargo-semver-checks-aarch64-unknown-linux-gnu.tar.gz",
         "sha256": "58531fa492d237c71b97d113a6d2a36209d96105956569cd0406aa66226ac928"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "cargo-semver-checks-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "a7355f6d36edab9f76ea3fe565b9f5727394ca64f6ad751b8be24ac65a902136"
+      },
       "x86_64-apple-darwin": {
         "name": "cargo-semver-checks-x86_64-apple-darwin.tar.gz",
         "sha256": "542f9518fd5360f46c1027a6ac2c9e9ee7431518c42495346df84922a050ce5b"
@@ -194,6 +242,10 @@
       "x86_64-unknown-linux-gnu": {
         "name": "cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz",
         "sha256": "cacadafaa5cd27ae6d05a74a103266917ebab4c5e43c898360e177d4fbf06a65"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "cargo-semver-checks-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "396c8508d973c83de52660943a057e971b586f7511c3ba695762373452b43d5b"
       }
     },
     "repo": "obi1kenobi/cargo-semver-checks",
@@ -210,6 +262,10 @@
         "name": "mdbook-v0.5.4-aarch64-unknown-linux-musl.tar.gz",
         "sha256": "753e5c5c363ee8a56972344dcf91466f005a51db84a7aeffe427ae3ef83d6d44"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "mdbook-v0.5.4-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "753e5c5c363ee8a56972344dcf91466f005a51db84a7aeffe427ae3ef83d6d44"
+      },
       "x86_64-apple-darwin": {
         "name": "mdbook-v0.5.4-x86_64-apple-darwin.tar.gz",
         "sha256": "a47d7bf0d5d670cff9ee6cce95537cbeb62dc10704d9e7131ffbd13e2b59a5de"
@@ -221,6 +277,10 @@
       "x86_64-unknown-linux-gnu": {
         "name": "mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz",
         "sha256": "3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7"
+      },
+      "x86_64-unknown-linux-musl": {
+        "name": "mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89"
       }
     },
     "repo": "rust-lang/mdBook",
@@ -241,6 +301,10 @@
         "name": "sccache-v0.20.1-aarch64-unknown-linux-musl.tar.gz",
         "sha256": "505324daad5fcbb1a3cab5d57d26ef42baf4d10b236df7de93a008196f1f2230"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "sccache-v0.20.1-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "505324daad5fcbb1a3cab5d57d26ef42baf4d10b236df7de93a008196f1f2230"
+      },
       "x86_64-apple-darwin": {
         "name": "sccache-v0.20.1-x86_64-apple-darwin.tar.gz",
         "sha256": "9e828824e52e12bd9c164859e893f0fb344cb3811faf7ea708f3c718d108c100"
@@ -250,6 +314,10 @@
         "sha256": "ca500a01139e9af8d5f5a5e69b6a0dd941ed79ed3399a91cc35bba484fe732fa"
       },
       "x86_64-unknown-linux-gnu": {
+        "name": "sccache-v0.20.1-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "c9f6c5a3ae84d9da0956b28c357a365827bda33f3383647fc0b67484c74a5ea9"
+      },
+      "x86_64-unknown-linux-musl": {
         "name": "sccache-v0.20.1-x86_64-unknown-linux-musl.tar.gz",
         "sha256": "c9f6c5a3ae84d9da0956b28c357a365827bda33f3383647fc0b67484c74a5ea9"
       }
@@ -268,6 +336,10 @@
         "name": "wasm-bindgen-0.2.130-aarch64-unknown-linux-gnu.tar.gz",
         "sha256": "cc8dd8e90aa9111758168d30c63a14b7f0276997d9d60d3e160a1fb5e7d3b919"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "wasm-bindgen-0.2.130-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "99ffc93ce80081b91632e2b539b782821a8f3439ab0fddc645287462b2f55d3d"
+      },
       "x86_64-apple-darwin": {
         "name": "wasm-bindgen-0.2.130-x86_64-apple-darwin.tar.gz",
         "sha256": "eb209c115b7cb95832423c1aa3f4d06d6c53f63ef74fc4b6fb79ef0b2eea5f10"
@@ -277,6 +349,10 @@
         "sha256": "844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad"
       },
       "x86_64-unknown-linux-gnu": {
+        "name": "wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f"
+      },
+      "x86_64-unknown-linux-musl": {
         "name": "wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz",
         "sha256": "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f"
       }
@@ -299,6 +375,10 @@
         "name": "wasm-pack-v0.15.1-aarch64-unknown-linux-musl.tar.gz",
         "sha256": "7004853c7925ae1984033b5f25866ec604bbc921ef956d5e6c5595bc5af6d30c"
       },
+      "aarch64-unknown-linux-musl": {
+        "name": "wasm-pack-v0.15.1-aarch64-unknown-linux-musl.tar.gz",
+        "sha256": "7004853c7925ae1984033b5f25866ec604bbc921ef956d5e6c5595bc5af6d30c"
+      },
       "x86_64-apple-darwin": {
         "name": "wasm-pack-v0.15.1-x86_64-apple-darwin.tar.gz",
         "sha256": "9387715ad345a1fe58751d60c80f49d9139957540728bafd0668d005a37cef62"
@@ -308,6 +388,10 @@
         "sha256": "80afe1f95aaa3f7442917c4457c8316bd1a383c1f27eb0e40601ff3ee3217583"
       },
       "x86_64-unknown-linux-gnu": {
+        "name": "wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2"
+      },
+      "x86_64-unknown-linux-musl": {
         "name": "wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz",
         "sha256": "410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2"
       }
