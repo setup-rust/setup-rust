@@ -6,11 +6,13 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-428f7e.svg"></a>
 </p>
 
-Set up Rust with the components, compilation targets and Cargo tools you need to build and test your project in GitHub Actions. Use the runner’s pre-installed Rust, specify a particular version, or use the toolchain file from your repository.
+Set up Rust on Linux, macOS and Windows in GitHub Actions. Use your project’s toolchain file or choose a Rust version in your workflow. Add components, compilation targets and Cargo tools as needed. [Basic setup](#basic-setup) · [Test multiple Rust versions](#matrix-setup)
 
 ## Contents
 
 - [OS/Platform Support](#cloud-osplatform-support)
+  - [GitHub-Hosted Runners](#github-hosted-runners)
+  - [Self-Hosted Runners](#self-hosted-runners)
 - [Rust Support](#tada-rust-support)
 - [Component and Target Support](#heavy_plus_sign-component-and-target-support)
 - [Tools Support](#wrench-tools-support)
@@ -47,27 +49,27 @@ Use `ubuntu-latest`, `macos-latest` or `windows-latest` to follow GitHub’s def
 
 ### Self-Hosted Runners
 
-Use an x64 or Arm64 runner that supports Node 24 actions. The action reuses installed tools and sets up rustup, the requested compiler and a native linker as needed. A fresh install requires network access and a writable home directory. To reuse toolchains between jobs, preserve `CARGO_HOME` and `RUSTUP_HOME`.
+Select an x64 or Arm64 runner that supports Node 24 actions, for example `runs-on: [self-hosted, linux, ARM64]`. On a clean runner, setup-rust installs the compiler and native linker. A fresh install needs network access and a writable home directory.
 
-Supported Linux container images include Ubuntu 22.04, Debian 11 and 12 slim, Rocky Linux 9 and Alpine 3.24.
+For container jobs, supported images include Ubuntu 22.04, Debian 11 and 12 slim, Rocky Linux 9 and Alpine 3.24. To keep installed toolchains between jobs, persist the Cargo and rustup home directories (`CARGO_HOME` and `RUSTUP_HOME`).
 
 ## :tada: Rust Support
 
-By default, the action reads `rust-toolchain.toml` or `rust-toolchain` from your project and uses `stable` if neither file exists. Set `rust-version` to override that choice.
+Check out your repository before the setup step to use its `rust-toolchain.toml` or `rust-toolchain` file. With no toolchain file, the default is `stable`. To choose a different compiler for a job, set `rust-version` under `with`.
 
 | `rust-version` | Rust version to set up |
 | --- | --- |
 | `stable` | Reuse the runner’s stable compiler, or install stable on a clean runner. |
 | `latest` | Use the latest stable release from the Rust project, even when the runner has an older version. |
 | `1.85` | The latest patch release in the 1.85 series. |
-| `1.85.1` | Rust 1.85.1. You can use both `cargo test` and `cargo +1.85.1 test` in later steps. |
-| `msrv` | The minimum supported Rust version declared in `Cargo.toml`, including an inherited workspace value. A declaration of `1.85` selects `1.85.0`. |
+| `1.85.1` | Pin Rust to this exact release. Run `cargo test` or `cargo +1.85.1 test` in later steps. |
+| `msrv` | Test the minimum Rust version declared in your package or workspace `Cargo.toml`. For example, `rust-version = "1.85"` selects 1.85.0. |
 | `beta`, `nightly` | The current beta or nightly release. |
 | `nightly-2025-03-15` | The nightly build published on that date. |
 
 ## :heavy_plus_sign: Component and Target Support
 
-Use `components` to add tools distributed with Rust, such as rustfmt and Clippy. Use `targets` to add the standard library for another compilation target. Both inputs accept comma-separated lists.
+Use `components` for Rust tools such as Clippy and rustfmt. Use `targets` to build for platforms such as WebAssembly. Separate multiple values with commas.
 
 ```yaml
 - name: Setup Rust with Clippy and a WebAssembly target
@@ -86,11 +88,11 @@ Use `components` to add tools distributed with Rust, such as rustfmt and Clippy.
   run: cargo build --target wasm32-unknown-unknown
 ```
 
-You can also specify `channel`, `profile`, `components` and `targets` in `rust-toolchain.toml`. Components and targets specified in the workflow are added to those in the file. Some targets require a separate linker or SDK.
+To share settings between local development and CI, put `channel`, `profile`, `components` and `targets` in `rust-toolchain.toml`. You can add extra components or targets for a job under `with`. When cross-compiling, install any linker or SDK required by the target.
 
 ## :wrench: Tools Support
 
-Specify Cargo tools using the `tools` input. Use a comma-separated list to set up multiple tools. To select a particular version, use `tool@version`.
+List Cargo tools under `tools`, separated by commas. Use a tool name for the version provided by setup-rust, or `tool@version` to pin it.
 
 | Task | Supported tools |
 | --- | --- |
@@ -112,7 +114,7 @@ Specify Cargo tools using the `tools` input. Use a comma-separated list to set u
   run: cargo nextest run
 ```
 
-By default, the action uses the tool version listed for that release of setup-rust. Binary availability depends on the tool and runner architecture. Specify `tool-source: allow` to allow a build from crates.io when a binary is unavailable. Selecting `cargo-llvm-cov` also installs the LLVM tools component.
+If a tool has no prebuilt binary for your runner, set `tool-source: allow` to build it from crates.io. For coverage, adding `cargo-llvm-cov` to `tools` also sets up the LLVM tools it needs.
 
 <a id="usage"></a>
 
@@ -120,26 +122,26 @@ By default, the action uses the tool version listed for that release of setup-ru
 
 ### Inputs
 
-Specify inputs under `with`. All inputs are optional.
+All inputs are optional. Set them under `with` in the setup step.
 
 | Input | Description |
 | --- | --- |
-| `rust-version` | Specify the Rust version. This takes precedence over the channel in your toolchain file. |
-| `toolchain-file` | Specify a toolchain file. For example, `ci/rust-toolchain.toml`. Use a release channel or version in the file. |
-| `working-directory` | Specify the directory containing your project’s toolchain file and `Cargo.toml`. Defaults to `.`. |
-| `host` | Specify the platform that runs the compiler. Defaults to the runner’s native host. |
-| `components` | Specify rustup components. For example, `clippy, rustfmt`. |
-| `targets` | Specify compilation targets. For example, `wasm32-unknown-unknown`. |
-| `tools` | Specify Cargo tools. For example, `cargo-nextest, cargo-hack@0.6.46`. |
-| `tool-source` | Use `binary` (default) or `allow` to permit a source build. |
-| `cache` | Set to `false` to skip the GitHub Actions cache for Rust downloads. Defaults to `true`. |
-| `distribution` | Use `auto` (default) or `github` to download Rust from the GitHub Releases mirror. |
-| `mirror` | Specify an additional HTTPS mirror that follows the Rust distribution layout. |
-| `github-token` | Specify the GitHub token for Cargo tool release lookups. Defaults to the workflow token. |
+| `rust-version` | Rust version or channel for this job. Overrides the channel in your toolchain file. |
+| `toolchain-file` | Path to a toolchain file, such as `ci/rust-toolchain.toml`, relative to `working-directory`. |
+| `working-directory` | Project directory to search for the toolchain file and `Cargo.toml`. Defaults to `.`. |
+| `host` | Platform that runs the compiler, such as `x86_64-pc-windows-gnu`. Defaults to the runner’s native host. |
+| `components` | Rust components to add, such as `clippy, rustfmt`. |
+| `targets` | Platforms to compile for, such as `wasm32-unknown-unknown`. |
+| `tools` | Cargo tools to install, such as `cargo-nextest, cargo-hack@0.6.46`. |
+| `tool-source` | Use prebuilt binaries (`binary`, the default) or permit a source build (`allow`). |
+| `cache` | Cache Rust downloads between jobs. Defaults to `true`. |
+| `distribution` | Use Rust’s servers with fallback mirrors (`auto`, the default) or the GitHub Releases mirror (`github`). |
+| `mirror` | Additional HTTPS mirror with the Rust distribution layout. |
+| `github-token` | Token for GitHub release lookups when installing Cargo tools. Defaults to the workflow token. |
 
 ### Outputs
 
-Give the setup step an `id` to use its outputs in later steps.
+Give the setup step an `id`, then use `steps.<id>.outputs.rust-version` to get the compiler version in a later step.
 
 | Output | Description |
 | --- | --- |
@@ -147,7 +149,7 @@ Give the setup step an `id` to use its outputs in later steps.
 | `commit` | Rust compiler commit. |
 | `host` | Compiler host triple. |
 | `toolchain` | Active rustup toolchain name. |
-| `source` | Where the toolchain came from. Possible values are `preinstalled`, `runner copy`, `cache`, `upstream`, `mirror` and `github`. |
+| `source` | One of `preinstalled`, `runner copy`, `cache`, `upstream`, `mirror` or `github`. |
 
 ```yaml
 - name: Setup Rust
@@ -163,7 +165,7 @@ Give the setup step an `id` to use its outputs in later steps.
 
 ### Basic Setup
 
-> Set up Rust and test a Cargo project.
+Save this workflow as `.github/workflows/test.yml` to run `cargo test` on pushes and pull requests.
 
 ```yaml
 name: Test
@@ -187,7 +189,7 @@ jobs:
 
 ### Matrix Setup
 
-> Test a library on its minimum supported Rust version and on stable Rust.
+Use `[msrv, stable]` to test your library on its declared minimum Rust version and the runner’s stable compiler. Use `[msrv, latest]` to include the newest stable release.
 
 ```yaml
 jobs:
@@ -212,7 +214,7 @@ jobs:
 
 ### Windows Setup
 
-> Build a 32-bit Windows executable using the native MSVC compiler.
+Windows uses MSVC by default. To build a 32-bit executable on a 64-bit runner, add the 32-bit target and pass it to Cargo.
 
 ```yaml
 - name: Setup Rust with the 32-bit Windows target
@@ -224,15 +226,15 @@ jobs:
   run: cargo build --target i686-pc-windows-msvc
 ```
 
-On self-hosted Windows runners, the action installs the MSVC runtime and Windows SDK libraries when a native Rust build needs them. The automatic download accepts Microsoft’s license terms. [Microsoft license directory](https://visualstudio.microsoft.com/license-terms/)
+On self-hosted Windows runners, setup-rust accepts Microsoft’s license terms when it downloads missing MSVC runtime and Windows SDK libraries. [Microsoft license terms](https://visualstudio.microsoft.com/license-terms/)
 
-For GNU on an x64 Windows runner, specify `host: x86_64-pc-windows-gnu`. You can also specify the host in a pin, such as `rust-version: '1.85.1-x86_64-pc-windows-gnu'`.
+For a GNU toolchain on x64 Windows, set `host: x86_64-pc-windows-gnu`. To pin the compiler and host together, use `rust-version: '1.85.1-x86_64-pc-windows-gnu'`.
 
 ### Cache and Mirror Setup
 
-The action reuses an installed toolchain when it satisfies your request. For exact releases and dated nightlies, GitHub Actions can also cache verified downloads between jobs. Set `cache: false` to disable that cache.
+Exact Rust releases and dated nightlies use the GitHub Actions cache for downloads. Set `cache: false` to skip that cache and still reuse matching toolchains on the runner.
 
-If the Rust distribution server is unavailable, the action can use fallback sources. To download a mirrored release directly from GitHub, specify `distribution: github`. Check the [available releases, hosts and components](https://github.com/setup-rust/builds/releases).
+If Rust’s distribution server is unavailable, setup-rust tries fallback mirrors. To add your own mirror, set `mirror` to its HTTPS URL. To download a mirrored release directly from GitHub, set `distribution: github`. [Available releases, hosts and components](https://github.com/setup-rust/builds/releases)
 
 ```yaml
 - name: Setup Rust from GitHub Releases
@@ -244,7 +246,7 @@ If the Rust distribution server is unavailable, the action can use fallback sour
 
 ## :bookmark: Versioning
 
-Use `setup-rust/setup-rust@v1` for updates within v1. To use a particular action release, specify its tag or full commit SHA. The `rust-version` input selects the compiler independently. See the [releases](https://github.com/setup-rust/setup-rust/releases).
+Use `setup-rust/setup-rust@v1` to receive updates within v1, or pin the action to a release tag or full commit SHA. Set `rust-version` to choose the Rust compiler. [Action releases](https://github.com/setup-rust/setup-rust/releases)
 
 ## :scroll: License
 
